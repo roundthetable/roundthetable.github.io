@@ -1,0 +1,11 @@
+{
+  "name": "Round the Table",
+  "short_name": "Round the Table",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1b2340",
+  "theme_color": "#1b2340",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
