@@ -218,6 +218,7 @@ function render() {
   document.documentElement.classList.toggle('tv', tvOn);
   document.body.classList.toggle('has-react', !!document.querySelector('.reactbar'));
   if (screen === 'room') maybeQR();
+  if (screen === 'room' && room?.game) { const g = getGame(room.game.id); if (g && g.after) { try { g.after($app); } catch (e) { console.error(e); } } }
 }
 
 function homeView() {
@@ -287,7 +288,7 @@ function roomView() {
   if (game) {
     const view = game.view({
       ...c, s: room.game.s || {}, settings: room.game.settings || {}, points: room.game.points || {},
-      me, tv, control, host,
+      me, tv, control, host, send,
     });
     const menu = control ? `<button class="small ghost" data-act="core:end" data-confirm="Tap again to end this game">⏹ End game</button>` : '';
     body = `<main class="game g-${game.id}">${view}</main><footer class="foot">${menu}</footer>`;
