@@ -2,6 +2,7 @@ import { createStore } from './store.js';
 import { APP_NAME, FIREBASE_CONFIG } from './config.js';
 import { esc, act, who, scoreList } from './util.js';
 import { GAMES, getGame } from './games/index.js';
+import { applyLook, lookButton, lookPanel, handleLook } from './look.js';
 
 const AVATARS = ['🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐸', '🐵', '🐧', '🦉', '🦄', '🐙', '🐢', '🦖', '🐳', '🐝', '🐞', '🌵', '🍕', '🍩', '🚀', '⚽', '🎸', '🎨', '👑', '🤠', '🧙', '🦸', '👽', '🤖', '👵', '👴'];
 const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels = no accidental words
@@ -19,6 +20,7 @@ let hostBusy = false, hostAgain = false;
 // ---------------- boot ----------------
 async function boot() {
   document.title = APP_NAME;
+  applyLook();
   render();
   store = await createStore(FIREBASE_CONFIG);
   const saved = readSession();
@@ -205,7 +207,7 @@ function render() {
     ? `<div class="demo">Demo mode: open this page in more tabs to act as extra players. ${store.error ? '(Firebase error: ' + esc(store.error) + ')' : 'Add your Firebase settings to play across devices.'}</div>` : '';
   const toast = flash ? `<div class="toast">${esc(flash)}</div>` : '';
   const tmp = document.createElement('div');
-  tmp.innerHTML = banner + html + toast;
+  tmp.innerHTML = banner + html + toast + lookPanel();
   morphChildren($app, tmp);
   const tvOn = screen === 'room' && !!room && amHost() && room.meta.tv;
   document.body.classList.toggle('tv', tvOn);
@@ -214,7 +216,7 @@ function render() {
 }
 
 function homeView() {
-  return `<div class="home">
+  return `<div class="hometop">${lookButton()}</div><div class="home">
     <div class="logo">🎲</div>
     <h1>${esc(APP_NAME)}</h1>
     <p class="sub">Party games for family and friends. Everyone plays on their own device.</p>
@@ -271,7 +273,7 @@ function roomView() {
   let top = `<header class="top">
     <div class="roomcode">Code <b>${esc(code)}</b></div>
     ${game ? `<div class="gname">${game.emoji} ${esc(game.name)}</div>` : `<div class="gname">${esc(APP_NAME)}</div>`}
-    <div class="me">${myP ? who(myP) + ` <span class="pts">${myP.score || 0}</span>` : tv ? '📺 TV' : ''}</div>
+    <div class="me">${myP ? who(myP) + ` <span class="pts">${myP.score || 0}</span>` : tv ? '📺 TV' : ''}${lookButton()}</div>
   </header>`;
   if (!host && meta.hostOnline === false) {
     top += `<div class="warn">The host's device lost its connection. ${me ? `<button class="small" data-local="takeover">Take over as host</button>` : ''}</div>`;
@@ -390,6 +392,7 @@ $app.addEventListener('click', async (e) => {
   const btn = e.target.closest('button');
   if (!btn || btn.disabled) return;
   if (btn.dataset.nav) { screen = btn.dataset.nav; flash = ''; render(); return; }
+  if (handleLook(btn)) { render(); return; }
   if (!confirmed(btn)) return;
   const L = btn.dataset.local;
   if (L) {
