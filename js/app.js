@@ -133,6 +133,9 @@ function send(a) {
   if (!code) return;
   store.push(`rooms/${code}/inputs`, { from: store.uid, a, t: store.now() });
 }
+// Games can save bigger things (like drawings) straight into the room, outside the game state.
+const put = (k, v) => code && store.set(`rooms/${code}/extra/${k}`, v);
+const gctx = () => ({ send, put, me: store.uid, s: room?.game?.s || {}, extra: room?.extra || {}, now: store.now() });
 
 // ---------------- host: the single source of truth ----------------
 // Every device (players and TV) only *requests* changes by pushing inputs.
@@ -175,8 +178,8 @@ async function hostProcess(isTick) {
           if (!mod) continue;
           const settings = a.settings || {};
           game = { id: mod.id, settings, points: {}, s: mod.init({ ...c, settings }, settings) };
-          gameChanged = true;
-        } else if (a.type === 'core:end') { game = null; gameChanged = true; }
+          gameChanged = true; upd.extra = null;
+        } else if (a.type === 'core:end') { game = null; gameChanged = true; upd.extra = null; }
         else if (a.type === 'core:kick' && a.pid) upd['players/' + a.pid] = null;
         else if (a.type === 'core:resetScores') for (const p of players(true)) upd[`players/${p.id}/score`] = 0;
       } else {
@@ -218,7 +221,7 @@ function render() {
   document.documentElement.classList.toggle('tv', tvOn);
   document.body.classList.toggle('has-react', !!document.querySelector('.reactbar'));
   if (screen === 'room') maybeQR();
-  if (screen === 'room' && room?.game) { const g = getGame(room.game.id); if (g && g.after) { try { g.after($app); } catch (e) { console.error(e); } } }
+  if (screen === 'room' && room?.game) { const g = getGame(room.game.id); if (g && g.after) { try { g.after($app, gctx()); } catch (e) { console.error(e); } } }
 }
 
 function homeView() {
@@ -288,7 +291,7 @@ function roomView() {
   if (game) {
     const view = game.view({
       ...c, s: room.game.s || {}, settings: room.game.settings || {}, points: room.game.points || {},
-      me, tv, control, host, send,
+      me, tv, control, host, send, extra: room.extra || {},
     });
     const menu = control ? `<button class="small ghost" data-act="core:end" data-confirm="Tap again to end this game">⏹ End game</button>` : '';
     body = `<main class="game g-${game.id}">${view}</main><footer class="foot">${menu}</footer>`;
@@ -430,7 +433,7 @@ $app.addEventListener('click', async (e) => {
   }
   if (btn.dataset.g && room?.game) {
     const g = getGame(room.game.id);
-    if (g && g.local) g.local(btn.dataset, { send, me: store.uid });
+    if (g && g.local) g.local(btn.dataset, gctx());
     render();
     return;
   }
