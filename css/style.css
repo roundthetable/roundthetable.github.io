@@ -167,6 +167,7 @@ body.tv .chip { font-size: 2.4rem; }
 .reactbar { position: fixed; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; box-shadow: 0 4px 16px #0006; z-index: 10; }
 .react { background: transparent; font-size: 1.5rem; min-height: 44px; padding: 2px 6px; }
 body.has-react #app { padding-bottom: 90px; }
+html { scroll-padding-bottom: 96px; }
 .floaty { position: fixed; bottom: 80px; z-index: 30; pointer-events: none; text-align: center; animation: floatup 3s ease-out forwards; }
 .floaty span { display: block; font-size: 2.6rem; }
 .floaty small { background: #000a; color: #fff; border-radius: 8px; padding: 1px 6px; font-size: .8rem; }
@@ -252,6 +253,26 @@ html.tv .nz-center.big { font-size: 1.7rem; }
 .nz-row + .nz-row { margin-top: 8px; }
 .nz-nerts .nz-label { color: #fff; text-align: center; font-size: .8em; margin: 0 0 2px; }
 .pc.pending { opacity: .45; transform: translateY(-.4em); }
+
+/* Telephone Pictionary */
+.tp-draw, .tp-view { display: block; width: 100%; max-width: 460px; aspect-ratio: 1; margin: 8px auto; background: #fff; border-radius: 12px; box-shadow: 0 2px 10px #0005; touch-action: none; }
+.tp-draw { cursor: crosshair; border: 3px solid var(--accent); }
+.tp-view { max-width: 300px; }
+.tp-view.big { max-width: 460px; }
+.tp-tools { margin: 6px 0; }
+.tp-colors { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 6px; }
+.tp-color { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; border: 3px solid #fff8; }
+.tp-color.sel { border-color: var(--accent); transform: scale(1.15); }
+.tp-chain { display: flex; flex-direction: column; gap: 10px; }
+.tp-step { background: var(--card); border-radius: var(--r); padding: 12px; text-align: center; }
+.tp-step.new { outline: 3px solid var(--accent); animation: bang .4s ease-out; }
+.tp-step:not(.new) { opacity: .75; }
+.tp-step:not(.new) .tp-view { max-width: 180px; }
+.tp-phrase { font-size: 1.5rem; font-weight: 800; }
+.tp-step:not(.new) .tp-phrase { font-size: 1.1rem; }
+.tp-by { color: var(--muted); margin-top: 6px; }
+html.tv .tp-step.new .tp-view { max-width: 520px; }
+html.tv .tp-step.new .tp-phrase { font-size: 2.6rem; }
 
 /* Color profiles, picked per device with the 🎨 button (see js/look.js) */
 html[data-theme="sunny"] {
