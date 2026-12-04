@@ -163,6 +163,55 @@ body.tv .word { font-size: 3rem; } body.tv .word.sm { font-size: 2.4rem; } body.
 body.tv .answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 14px; }
 body.tv .chip { font-size: 2.4rem; }
 
+/* reactions */
+.reactbar { position: fixed; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; box-shadow: 0 4px 16px #0006; z-index: 10; }
+.react { background: transparent; font-size: 1.5rem; min-height: 44px; padding: 2px 6px; }
+body.has-react #app { padding-bottom: 90px; }
+.floaty { position: fixed; bottom: 80px; z-index: 30; pointer-events: none; text-align: center; animation: floatup 3s ease-out forwards; }
+.floaty span { display: block; font-size: 2.6rem; }
+.floaty small { background: #000a; color: #fff; border-radius: 8px; padding: 1px 6px; font-size: .8rem; }
+html.tv .floaty span { font-size: 5rem; }
+@keyframes floatup { 0% { transform: translateY(0) scale(.6); opacity: 0; } 12% { opacity: 1; transform: translateY(-20px) scale(1.1); } 100% { transform: translateY(-60vh) scale(1); opacity: 0; } }
+
+/* Big Fat Fib + Most Likely To */
+.blank { color: var(--accent); }
+.fibtext { font-size: 1.25rem; font-weight: 800; }
+.tag.truth { background: var(--good-bg); color: var(--good-ink); }
+.ans .tag { font-size: .85rem; padding: 2px 8px; }
+.vote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.votebtn { display: flex; align-items: center; gap: 8px; text-align: left; font-weight: 700; border: 3px solid transparent; }
+.votebtn.picked { border-color: var(--accent); background: var(--sel); }
+.likely-row { display: grid; grid-template-columns: minmax(110px, 30%) 1fr auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.likely-row:last-child { border: 0; }
+.likely-row.top .lname { color: var(--accent); }
+.lvoters { font-size: 1.2rem; }
+.own { margin-top: 10px; color: var(--muted); } .own summary { cursor: pointer; }
+
+/* Solitaire Race */
+.rbar { height: 14px; background: var(--card2); border-radius: 7px; overflow: hidden; }
+.rbar i { display: block; height: 100%; background: var(--good); }
+.racerow { display: grid; grid-template-columns: minmax(110px, 30%) 1fr auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.racerow:last-child { border: 0; }
+.rstat { font-weight: 700; white-space: nowrap; } .rstat b { color: var(--good); }
+.sol-head { display: flex; justify-content: space-between; font-size: .95rem; color: var(--muted); margin: 6px 2px; } .sol-head b { color: var(--ink); }
+.sol { font-size: calc((min(100vw, 640px) - 52px) / 21); background: #1f6f43; border-radius: 12px; padding: 6px; margin: 0 -6px; }
+.sol-top, .sol-tab { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.sol-top { margin-bottom: 8px; }
+.pile, .sslot { position: relative; }
+.pc { display: block; width: 100%; height: 4.2em; min-height: 0; padding: 0; border-radius: .35em; font-size: 1em; position: relative; }
+.pile .pc { position: absolute; left: 0; }
+.pc.up { background: #fffdf7; color: #1c2233; border: 1px solid #0004; text-align: left; box-shadow: 0 1px 2px #0005; }
+.pc.up.red { color: #c62828; }
+.pc .cr { position: absolute; top: .15em; left: .25em; font-weight: 800; font-size: 1.05em; line-height: 1; }
+.pc .cs { position: absolute; bottom: .2em; right: .25em; font-size: 1.7em; line-height: 1; }
+.pc.back { background: repeating-linear-gradient(45deg, #2c4a9a 0 .3em, #3a5bb5 .3em .6em); border: 2px solid #fff; color: #fff; }
+.pc.back .cnt { font-weight: 800; font-size: 1.1em; }
+.pc.empty { border: 2px dashed #ffffff66; background: #0002; color: #ffffffaa; display: grid; place-items: center; font-size: 1.4em; }
+.pc.empty.suit.red { color: #ff9a9a; }
+.pc.hint { outline: .2em solid #ffd54a; z-index: 5; }
+.pc.nope { animation: shake .35s; }
+.sol-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+
 /* Color profiles, picked per device with the 🎨 button (see js/look.js) */
 html[data-theme="sunny"] {
   --bg: #f6f2e8; --card: #ffffff; --card2: #ebe5d6; --ink: #1c2233; --muted: #555c70;
