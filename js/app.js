@@ -1,0 +1,471 @@
+import { createStore } from './store.js';
+import { APP_NAME, FIREBASE_CONFIG } from './config.js';
+import { esc, act, who, scoreList } from './util.js';
+import { GAMES, getGame } from './games/index.js';
+
+const AVATARS = ['🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐸', '🐵', '🐧', '🦉', '🦄', '🐙', '🐢', '🦖', '🐳', '🐝', '🐞', '🌵', '🍕', '🍩', '🚀', '⚽', '🎸', '🎨', '👑', '🤠', '🧙', '🦸', '👽', '🤖', '👵', '👴'];
+const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels = no accidental words
+const $app = document.getElementById('app');
+
+let store;
+let screen = 'home';           // home | host | join | room
+let draft = { avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)], name: '', code: '', tv: true };
+let code = null, room = null, unsub = null;
+let ui = { picking: null };    // local-only UI state inside a room
+let flash = '';
+const processed = new Set();
+let hostBusy = false, hostAgain = false;
+
+// ---------------- boot ----------------
+async function boot() {
+  document.title = APP_NAME;
+  render();
+  store = await createStore(FIREBASE_CONFIG);
+  const saved = readSession();
+  const params = new URLSearchParams(location.search);
+  if (saved?.name) { draft.name = saved.name; draft.avatar = saved.avatar || draft.avatar; }
+  if (saved?.code) {
+    const r = await store.get(`rooms/${saved.code}`);
+    if (r && r.meta && (r.meta.hostId === store.uid || (r.players && r.players[store.uid]))) return enterRoom(saved.code);
+  }
+  if (params.get('room')) { draft.code = params.get('room').toUpperCase(); screen = 'join'; }
+  render();
+  setInterval(tickTimers, 250);
+  setInterval(() => hostProcess(true), 500);
+}
+
+function readSession() { try { return JSON.parse(store.storage().getItem('fgn-session')); } catch { return null; } }
+function saveSession(extra) { store.storage().setItem('fgn-session', JSON.stringify({ ...readSession(), ...extra })); }
+
+// ---------------- room lifecycle ----------------
+function newCode() { let c = ''; for (let i = 0; i < 4; i++) c += CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)]; return c; }
+
+async function createRoom() {
+  if (!draft.tv && !draft.name.trim()) return setFlash('Type your name first');
+  let c, tries = 0;
+  do { c = newCode(); tries++; } while ((await store.get(`rooms/${c}/meta`)) && tries < 20);
+  const now = store.now();
+  const data = { meta: { hostId: store.uid, tv: !!draft.tv, created: now, hostOnline: true } };
+  if (!draft.tv) data.players = { [store.uid]: { name: draft.name.trim().slice(0, 16), avatar: draft.avatar, joined: now, online: true, score: 0 } };
+  await store.set(`rooms/${c}`, data);
+  saveSession({ code: c, name: draft.name, avatar: draft.avatar });
+  enterRoom(c);
+}
+
+async function joinRoom() {
+  const c = draft.code.trim().toUpperCase();
+  if (!c) return setFlash('Type the room code');
+  if (!draft.name.trim()) return setFlash('Type your name');
+  const meta = await store.get(`rooms/${c}/meta`);
+  if (!meta) return setFlash(`No game found with code ${c}`);
+  const existing = await store.get(`rooms/${c}/players/${store.uid}`);
+  await store.update(`rooms/${c}/players/${store.uid}`, {
+    name: draft.name.trim().slice(0, 16), avatar: draft.avatar, online: true,
+    joined: existing?.joined || store.now(), score: existing?.score || 0,
+  });
+  saveSession({ code: c, name: draft.name, avatar: draft.avatar });
+  enterRoom(c);
+}
+
+function enterRoom(c) {
+  code = c; screen = 'room'; ui = { picking: null }; processed.clear();
+  history.replaceState(null, '', location.pathname + '?room=' + c);
+  if (unsub) unsub();
+  unsub = store.on(`rooms/${c}`, (r) => {
+    room = r;
+    if (!r || !r.meta) { leaveLocal('This game was closed by the host.'); return; }
+    render();
+    hostProcess();
+  });
+  store.onConnected(() => {
+    if (!room || code !== c) return;
+    if (room.meta?.hostId === store.uid) {
+      store.onDisconnectUpdate(`rooms/${c}/meta`, { hostOnline: false });
+      store.update(`rooms/${c}/meta`, { hostOnline: true });
+    }
+    if (room.players?.[store.uid]) {
+      store.onDisconnectUpdate(`rooms/${c}/players/${store.uid}`, { online: false });
+      store.update(`rooms/${c}/players/${store.uid}`, { online: true });
+    }
+  });
+  render();
+}
+
+function leaveLocal(msg) {
+  if (unsub) unsub();
+  unsub = null; room = null; code = null; screen = 'home';
+  saveSession({ code: null });
+  history.replaceState(null, '', location.pathname);
+  setFlash(msg || '');
+}
+
+// ---------------- helpers about the room ----------------
+const players = (all) => Object.entries(room?.players || {})
+  .map(([id, p]) => ({ id, ...p }))
+  .filter((p) => all || p.online !== false)
+  .sort((a, b) => (a.joined || 0) - (b.joined || 0));
+const amHost = () => room?.meta?.hostId === store.uid;
+function captainId() {
+  if (!room?.meta?.tv) return null;
+  const on = players();
+  return on.length ? on[0].id : null;
+}
+const isControl = (pid) => pid === room?.meta?.hostId || pid === captainId();
+const joinUrl = () => location.origin + location.pathname + '?room=' + code;
+
+function ctx() {
+  const all = players(true), on = players();
+  return {
+    players: on, allPlayers: all, now: store.now(),
+    player: (id) => all.find((p) => p.id === id),
+    isOnline: (id) => on.some((p) => p.id === id),
+    isControl,
+  };
+}
+
+// ---------------- sending actions ----------------
+function send(a) {
+  if (!code) return;
+  store.push(`rooms/${code}/inputs`, { from: store.uid, a, t: store.now() });
+}
+
+// ---------------- host: the single source of truth ----------------
+// Every device (players and TV) only *requests* changes by pushing inputs.
+// The host device applies them in order, runs the game rules, and writes the result.
+async function hostProcess(isTick) {
+  if (!room || !code || !amHost()) return;
+  if (hostBusy) { hostAgain = true; return; }
+  hostBusy = true;
+  try {
+    const c = ctx();
+    let game = room.game ? structuredClone(room.game) : null;
+    let gameChanged = false;
+    const scores = {};
+    const upd = {};
+    const addScores = (deltas) => {
+      for (const [pid, d] of Object.entries(deltas || {})) {
+        if (!d) continue;
+        scores[pid] = (scores[pid] ?? (room.players?.[pid]?.score || 0)) + d;
+        if (game) { game.points = game.points || {}; game.points[pid] = (game.points[pid] || 0) + d; }
+      }
+    };
+    const runGame = (fn) => {
+      const mod = game && getGame(game.id);
+      if (!mod) return;
+      const res = fn(mod, { ...c, settings: game.settings || {} }, game.s || {});
+      if (res) { game.s = res.state; addScores(res.scores); gameChanged = true; }
+    };
+
+    const inputs = room.inputs || {};
+    for (const k of Object.keys(inputs).sort()) {
+      if (processed.has(k)) continue;
+      processed.add(k);
+      upd['inputs/' + k] = null;
+      const { from, a } = inputs[k] || {};
+      if (!a || !a.type) continue;
+      if (a.type.startsWith('core:')) {
+        if (!isControl(from)) continue;
+        if (a.type === 'core:start') {
+          const mod = getGame(a.game);
+          if (!mod) continue;
+          const settings = a.settings || {};
+          game = { id: mod.id, settings, points: {}, s: mod.init({ ...c, settings }, settings) };
+          gameChanged = true;
+        } else if (a.type === 'core:end') { game = null; gameChanged = true; }
+        else if (a.type === 'core:kick' && a.pid) upd['players/' + a.pid] = null;
+        else if (a.type === 'core:resetScores') for (const p of players(true)) upd[`players/${p.id}/score`] = 0;
+      } else {
+        runGame((mod, gc, s) => mod.reduce(gc, s, from, a));
+      }
+    }
+    if (isTick) runGame((mod, gc, s) => mod.tick && mod.tick(gc, s));
+
+    for (const [pid, v] of Object.entries(scores)) if (room.players?.[pid]) upd[`players/${pid}/score`] = v;
+    if (gameChanged) upd.game = game;
+    if (Object.keys(upd).length) await store.update(`rooms/${code}`, upd);
+  } catch (e) {
+    console.error('host error', e);
+  } finally {
+    hostBusy = false;
+    if (hostAgain) { hostAgain = false; setTimeout(() => hostProcess(), 0); }
+  }
+}
+
+// ---------------- rendering ----------------
+function setFlash(m) { flash = m; render(); if (m) setTimeout(() => { if (flash === m) { flash = ''; render(); } }, 3500); }
+
+function render() {
+  let html;
+  if (!store) html = `<div class="center"><div class="spinner"></div><p>Loading…</p></div>`;
+  else if (screen === 'room' && room) html = roomView();
+  else if (screen === 'host') html = hostSetupView();
+  else if (screen === 'join') html = joinView();
+  else html = homeView();
+  const banner = store && store.mode === 'local'
+    ? `<div class="demo">Demo mode: open this page in more tabs to act as extra players. ${store.error ? '(Firebase error: ' + esc(store.error) + ')' : 'Add your Firebase settings to play across devices.'}</div>` : '';
+  const toast = flash ? `<div class="toast">${esc(flash)}</div>` : '';
+  const tmp = document.createElement('div');
+  tmp.innerHTML = banner + html + toast;
+  morphChildren($app, tmp);
+  const tvOn = screen === 'room' && !!room && amHost() && room.meta.tv;
+  document.body.classList.toggle('tv', tvOn);
+  document.documentElement.classList.toggle('tv', tvOn);
+  if (screen === 'room') maybeQR();
+}
+
+function homeView() {
+  return `<div class="home">
+    <div class="logo">🎲</div>
+    <h1>${esc(APP_NAME)}</h1>
+    <p class="sub">Party games for family and friends. Everyone plays on their own device.</p>
+    <button class="big primary" data-nav="join">📱 Join a game</button>
+    <button class="big" data-nav="host">📺 Host a game</button>
+    <details class="how"><summary>How does it work?</summary>
+      <ol>
+        <li>One person taps <b>Host a game</b>. Use a laptop hooked to the TV for the best view, or just a phone.</li>
+        <li>Everyone else taps <b>Join a game</b> and types the 4-letter code (or scans the QR code).</li>
+        <li>Pick a game, play, then pick another. Scores add up all night.</li>
+      </ol>
+    </details>
+  </div>`;
+}
+
+function avatarPicker() {
+  return `<div class="avatars">${AVATARS.map((a) => `<button class="avatar ${a === draft.avatar ? 'sel' : ''}" data-local="avatar" data-v="${a}">${a}</button>`).join('')}</div>`;
+}
+const nameField = () => `<label>Your name<input id="f-name" data-draft="name" maxlength="16" autocomplete="off" placeholder="e.g. Grandma Jo" value="${esc(draft.name)}"></label>`;
+
+function hostSetupView() {
+  return `<div class="panel">
+    <button class="back" data-nav="home">‹ Back</button>
+    <h2>Host a game</h2>
+    <p>Where will the game be shown?</p>
+    <div class="choice">
+      <button class="opt ${draft.tv ? 'sel' : ''}" data-local="tv" data-v="1"><span>📺</span><b>On a TV or laptop</b><small>This screen shows the game. Everyone plays on their phones.</small></button>
+      <button class="opt ${!draft.tv ? 'sel' : ''}" data-local="tv" data-v="0"><span>📱</span><b>Phones only</b><small>I'm playing on this device too.</small></button>
+    </div>
+    ${draft.tv ? '' : nameField() + `<p class="lbl">Pick your picture</p>` + avatarPicker()}
+    <button class="big primary" data-local="createRoom">Create game</button>
+  </div>`;
+}
+
+function joinView() {
+  return `<div class="panel">
+    <button class="back" data-nav="home">‹ Back</button>
+    <h2>Join a game</h2>
+    <label>Room code<input id="f-code" data-draft="code" class="code-in" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD" value="${esc(draft.code)}"></label>
+    ${nameField()}
+    <p class="lbl">Pick your picture</p>
+    ${avatarPicker()}
+    <button class="big primary" data-local="joinRoom">Join</button>
+  </div>`;
+}
+
+function roomView() {
+  const meta = room.meta, me = room.players?.[store.uid] ? store.uid : null;
+  const host = amHost(), tv = host && meta.tv;
+  const control = isControl(store.uid);
+  const game = room.game && getGame(room.game.id);
+  const c = ctx();
+  const myP = me && c.player(me);
+  let top = `<header class="top">
+    <div class="roomcode">Code <b>${esc(code)}</b></div>
+    ${game ? `<div class="gname">${game.emoji} ${esc(game.name)}</div>` : `<div class="gname">${esc(APP_NAME)}</div>`}
+    <div class="me">${myP ? who(myP) + ` <span class="pts">${myP.score || 0}</span>` : tv ? '📺 TV' : ''}</div>
+  </header>`;
+  if (!host && meta.hostOnline === false) {
+    top += `<div class="warn">The host's device lost its connection. ${me ? `<button class="small" data-local="takeover">Take over as host</button>` : ''}</div>`;
+  }
+  let body;
+  if (game) {
+    const view = game.view({
+      ...c, s: room.game.s || {}, settings: room.game.settings || {}, points: room.game.points || {},
+      me, tv, control, host,
+    });
+    const menu = control ? `<button class="small ghost" data-act="core:end" data-confirm="Tap again to end this game">⏹ End game</button>` : '';
+    body = `<main class="game g-${game.id}">${view}</main><footer class="foot">${menu}</footer>`;
+  } else {
+    body = lobbyView(c, me, control, host, tv);
+  }
+  return top + body;
+}
+
+function lobbyView(c, me, control, host, tv) {
+  const all = c.allPlayers;
+  const anyScore = all.some((p) => p.score);
+  const cap = captainId();
+  const capP = cap && c.player(cap);
+  const joinBox = (host || !me) ? `<div class="card joinbox">
+      <div class="qr" id="qr"></div>
+      <div><p>Join on your phone at</p><p class="url">${esc(joinUrl().replace(/^https?:\/\//, ''))}</p>
+      <p>Room code</p><p class="bigcode">${esc(code)}</p></div></div>` : '';
+  const plist = `<div class="card"><h3>Players (${c.players.length})</h3>${all.length ? `<ul class="plist">${all.map((p) => `
+      <li class="${p.online === false ? 'off' : ''}">${who(p)}${p.id === cap ? ' <small class="tag">captain</small>' : ''}${p.id === room.meta.hostId ? ' <small class="tag">host</small>' : ''}
+      <span class="pts">${p.score || 0}</span>
+      ${control && p.online === false ? `<button class="x" ${act('core:kick', { pid: p.id })} title="Remove">✕</button>` : ''}</li>`).join('')}</ul>`
+      : `<p class="muted">Waiting for people to join…</p>`}</div>`;
+
+  let menu;
+  if (control && ui.picking) {
+    const g = getGame(ui.picking);
+    const enough = c.players.length >= (g.minPlayers || 1);
+    menu = `<div class="card setup"><h3>${g.emoji} ${esc(g.name)}</h3><p>${esc(g.blurb)}</p>
+      ${(g.setup || []).map((o) => `<label>${esc(o.label)}<select name="${o.key}" class="setup-opt">${o.options.map(([v, l]) => `<option value="${esc(v)}" ${v === o.default ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}
+      ${enough ? '' : `<p class="warn">This game needs at least ${g.minPlayers} players.</p>`}
+      <div class="row"><button class="ghost" data-local="cancelPick">Back</button>
+      <button class="primary" data-local="start" ${enough ? '' : 'disabled'}>Start ${esc(g.name)}</button></div></div>`;
+  } else if (control) {
+    menu = `<div class="card"><h3>Pick a game</h3><div class="games">${GAMES.map((g) => `
+      <button class="gamecard" data-local="pick" data-v="${g.id}"><span class="ge">${g.emoji}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></button>`).join('')}</div></div>`;
+  } else {
+    menu = `<div class="card center"><p class="wait">⏳ Waiting for ${capP && room.meta.tv ? who(capP) : 'the host'} to pick a game…</p>
+      <p class="muted">Games: ${GAMES.map((g) => g.emoji + ' ' + esc(g.name)).join(' · ')}</p></div>`;
+  }
+  const scores = anyScore ? scoreList(all, Object.fromEntries(all.map((p) => [p.id, p.score || 0])), "Tonight's scores") +
+    (control ? `<button class="small ghost" data-act="core:resetScores" data-confirm="Tap again to reset all scores">Reset scores</button>` : '') : '';
+  const foot = `<footer class="foot">${host ? `<button class="small ghost" data-local="closeRoom" data-confirm="Tap again to close the room for everyone">Close room</button>` : `<button class="small ghost" data-local="leave" data-confirm="Tap again to leave">Leave</button>`}</footer>`;
+  const tvNote = room.meta.tv && control && !host ? `<p class="muted center">You're the captain: you pick games from your phone.</p>` : '';
+  return `<main class="lobby">${joinBox}${menu}${tvNote}${plist}${scores}</main>${foot}`;
+}
+
+// QR code: loaded on demand from a CDN; if unavailable, the URL and code are still shown.
+let qrCache = {};
+function maybeQR() {
+  const el = document.getElementById('qr');
+  if (!el) return;
+  const url = joinUrl();
+  if (qrCache[url]) { if (!el.firstChild) el.innerHTML = `<img alt="QR code to join" src="${qrCache[url]}">`; return; }
+  if (window.qrcode) {
+    const q = window.qrcode(0, 'M'); q.addData(url); q.make();
+    qrCache[url] = q.createDataURL(6, 2);
+    el.innerHTML = `<img alt="QR code to join" src="${qrCache[url]}">`;
+    return;
+  }
+  if (!maybeQR.loading) {
+    maybeQR.loading = true;
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+    s.onload = () => maybeQR();
+    document.head.appendChild(s);
+  }
+}
+
+// ---------------- timers ----------------
+function tickTimers() {
+  const now = store ? store.now() : Date.now();
+  document.querySelectorAll('[data-deadline]').forEach((el) => {
+    const left = Math.max(0, +el.dataset.deadline - now);
+    const total = +el.dataset.total || 1;
+    const t = el.querySelector('.t'); if (t) t.textContent = Math.ceil(left / 1000);
+    const bar = el.querySelector('.bar i'); if (bar) bar.style.width = (100 * left / total) + '%';
+    el.classList.toggle('low', left < 5000);
+  });
+}
+
+// ---------------- events ----------------
+$app.addEventListener('input', (e) => {
+  const k = e.target.dataset.draft;
+  if (k) draft[k] = k === 'code' ? e.target.value.toUpperCase() : e.target.value;
+  if (k === 'code') e.target.value = draft.code;
+});
+
+$app.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.shiftKey) return;
+  const form = e.target.closest('[data-enter]');
+  if (form) { e.preventDefault(); const b = form.querySelector(form.dataset.enter); if (b) b.click(); }
+});
+
+function confirmed(btn) {
+  if (!btn.dataset.confirm) return true;
+  if (btn.dataset.armed) return true;
+  btn.dataset.armed = '1';
+  const old = btn.textContent;
+  btn.textContent = btn.dataset.confirm;
+  btn.classList.add('armed');
+  setTimeout(() => { delete btn.dataset.armed; btn.textContent = old; btn.classList.remove('armed'); }, 3000);
+  return false;
+}
+
+$app.addEventListener('click', async (e) => {
+  const btn = e.target.closest('button');
+  if (!btn || btn.disabled) return;
+  if (btn.dataset.nav) { screen = btn.dataset.nav; flash = ''; render(); return; }
+  if (!confirmed(btn)) return;
+  const L = btn.dataset.local;
+  if (L) {
+    if (L === 'avatar') draft.avatar = btn.dataset.v;
+    else if (L === 'tv') draft.tv = btn.dataset.v === '1';
+    else if (L === 'createRoom') return createRoom();
+    else if (L === 'joinRoom') return joinRoom();
+    else if (L === 'pick') ui.picking = btn.dataset.v;
+    else if (L === 'cancelPick') ui.picking = null;
+    else if (L === 'start') {
+      const settings = {};
+      document.querySelectorAll('.setup-opt').forEach((s) => (settings[s.name] = s.value));
+      send({ type: 'core:start', game: ui.picking, settings });
+      ui.picking = null;
+    } else if (L === 'leave') {
+      await store.update(`rooms/${code}/players/${store.uid}`, { online: false });
+      leaveLocal('You left the game.');
+    } else if (L === 'closeRoom') { const c = code; leaveLocal('Room closed.'); await store.remove(`rooms/${c}`); }
+    else if (L === 'takeover') {
+      await store.update(`rooms/${code}/meta`, { hostId: store.uid, hostOnline: true, tv: false });
+      store.onDisconnectUpdate(`rooms/${code}/meta`, { hostOnline: false });
+    } else if (L === 'fill') {
+      const el = document.getElementById(btn.dataset.target);
+      const opts = JSON.parse(btn.dataset.options || '[]');
+      if (el && opts.length) { el.value = opts[Math.floor(Math.random() * opts.length)]; el.focus(); }
+      return;
+    }
+    render();
+    return;
+  }
+  const type = btn.dataset.act;
+  if (!type) return;
+  const a = { type, ...(btn.dataset.args ? JSON.parse(btn.dataset.args) : {}) };
+  if (btn.dataset.input) {
+    const el = document.getElementById(btn.dataset.input);
+    const v = (el?.value || '').trim();
+    if (!v) { el?.classList.add('shake'); setTimeout(() => el?.classList.remove('shake'), 500); el?.focus(); return; }
+    a.value = v;
+    if (btn.dataset.clear !== undefined) el.value = '';
+  }
+  if (btn.dataset.fields) {
+    for (const [k, id] of Object.entries(JSON.parse(btn.dataset.fields))) a[k] = (document.getElementById(id)?.value || '').trim();
+  }
+  if (btn.dataset.collect) {
+    a.value = {};
+    const els = [...document.querySelectorAll(btn.dataset.collect)];
+    els.forEach((el) => (a.value[el.name] = el.value));
+    if (btn.dataset.required !== undefined && els.some((el) => !el.value)) {
+      els.filter((el) => !el.value).forEach((el) => { el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 500); });
+      setFlash('Pick an answer for every one first');
+      return;
+    }
+  }
+  send(a);
+  btn.classList.add('sent');
+});
+
+// ---------------- tiny DOM morph: update the page without wiping what people are typing ----------------
+function morphChildren(a, b) {
+  const ac = [...a.childNodes], bc = [...b.childNodes];
+  for (let i = 0; i < bc.length; i++) {
+    const x = ac[i], y = bc[i];
+    if (!x) { a.appendChild(y); continue; }
+    if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.id || '') !== (y.id || '')) { a.replaceChild(y, x); continue; }
+    if (x.nodeType === 3 || x.nodeType === 8) { if (x.nodeValue !== y.nodeValue) x.nodeValue = y.nodeValue; continue; }
+    morphEl(x, y);
+  }
+  for (let i = bc.length; i < ac.length; i++) ac[i].remove();
+}
+function morphEl(a, b) {
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && name !== 'data-armed') a.removeAttribute(name);
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  if (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') return; // keep what the person typed
+  if (a.tagName === 'SELECT') { const v = a.value; morphChildren(a, b); if ([...a.options].some((o) => o.value === v)) a.value = v; return; }
+  if (a.dataset.armed) return; // keep "tap again" text
+  morphChildren(a, b);
+}
+
+boot();
