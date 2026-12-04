@@ -16,6 +16,7 @@ let ui = { picking: null };    // local-only UI state inside a room
 let flash = '';
 const processed = new Set();
 let hostBusy = false, hostAgain = false;
+let rejoin = null; // last room this device was in, offered on the home screen
 const REACTS = ['😂', '👏', '😮', '❤️', '🍅', '💩'];
 let seenReacts = null, lastReact = 0;
 
@@ -30,7 +31,11 @@ async function boot() {
   if (saved?.name) { draft.name = saved.name; draft.avatar = saved.avatar || draft.avatar; }
   if (saved?.code) {
     const r = await store.get(`rooms/${saved.code}`);
-    if (r && r.meta && (r.meta.hostId === store.uid || (r.players && r.players[store.uid]))) return enterRoom(saved.code);
+    if (r && r.meta && (r.meta.hostId === store.uid || (r.players && r.players[store.uid]))) {
+      // Reloading inside a room goes straight back in; opening the app fresh offers a "Back to game" button instead.
+      if (params.get('room') === saved.code) return enterRoom(saved.code);
+      rejoin = saved.code;
+    }
   }
   if (params.get('room')) { draft.code = params.get('room').toUpperCase(); screen = 'join'; }
   render();
@@ -229,7 +234,8 @@ function homeView() {
     <div class="logo">🎲</div>
     <h1>${esc(APP_NAME)}</h1>
     <p class="sub">Party games for family and friends. Everyone plays on their own device.</p>
-    <button class="big primary" data-nav="join">📱 Join a game</button>
+    ${rejoin ? `<button class="big primary" data-local="rejoin">↩ Back to game ${esc(rejoin)}</button>` : ''}
+    <button class="big ${rejoin ? '' : 'primary'}" data-nav="join">📱 Join a game</button>
     <button class="big" data-nav="host">📺 Host a game</button>
     <details class="how"><summary>How does it work?</summary>
       <ol>
@@ -311,7 +317,7 @@ function lobbyView(c, me, control, host, tv) {
       <div class="qr" id="qr"></div>
       <div><p>Join on your phone at</p><p class="url">${esc(joinUrl().replace(/^https?:\/\//, ''))}</p>
       <p>Room code</p><p class="bigcode">${esc(code)}</p></div></div>` : '';
-  const plist = `<div class="card"><h3>Players (${c.players.length})</h3>${all.length ? `<ul class="plist">${all.map((p) => `
+  const plist = `<div class="card players"><h3>Players (${c.players.length})</h3>${all.length ? `<ul class="plist">${all.map((p) => `
       <li class="${p.online === false ? 'off' : ''}">${who(p)}${p.id === cap ? ' <small class="tag">captain</small>' : ''}${p.id === room.meta.hostId ? ' <small class="tag">host</small>' : ''}
       <span class="pts">${p.score || 0}</span>
       ${control && p.online === false ? `<button class="x" ${act('core:kick', { pid: p.id })} title="Remove">✕</button>` : ''}</li>`).join('')}</ul>`
@@ -326,6 +332,10 @@ function lobbyView(c, me, control, host, tv) {
       ${enough ? '' : `<p class="warn">This game needs at least ${g.minPlayers} players.</p>`}
       <div class="row"><button class="ghost" data-local="cancelPick">Back</button>
       <button class="primary" data-local="start" ${enough ? '' : 'disabled'}>Start ${esc(g.name)}</button></div></div>`;
+  } else if (control && tv) {
+    // The TV shows every game as a compact tile so the whole lobby fits on one screen (no scrolling with a remote).
+    menu = `<div class="card menu"><h3>Pick a game ${captainId() ? `<small class="muted">· or the captain picks by phone</small>` : ''}</h3><div class="games tvgrid">${GAMES.map((g) => `
+      <button class="gamecard tile" data-local="pick" data-v="${g.id}"><span class="ge">${g.emoji}</span><b>${esc(g.name)}</b></button>`).join('')}</div></div>`;
   } else if (control) {
     const per = 4, pages = Math.ceil(GAMES.length / per), pg = Math.min(ui.page || 0, pages - 1);
     menu = `<div class="card"><h3>Pick a game${pages > 1 ? ` <small class="muted">· page ${pg + 1} of ${pages}</small>` : ''}</h3><div class="games">${GAMES.slice(pg * per, pg * per + per).map((g) => `
@@ -442,7 +452,8 @@ $app.addEventListener('click', async (e) => {
   if (L) {
     if (L === 'avatar') draft.avatar = btn.dataset.v;
     else if (L === 'tv') draft.tv = btn.dataset.v === '1';
-    else if (L === 'createRoom') return createRoom();
+    else if (L === 'createRoom') { rejoin = null; return createRoom(); }
+    else if (L === 'rejoin') { const c = rejoin; rejoin = null; return enterRoom(c); }
     else if (L === 'joinRoom') return joinRoom();
     else if (L === 'pick') ui.picking = btn.dataset.v;
     else if (L === 'cancelPick') ui.picking = null;
