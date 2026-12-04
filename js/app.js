@@ -324,8 +324,10 @@ function lobbyView(c, me, control, host, tv) {
       <div class="row"><button class="ghost" data-local="cancelPick">Back</button>
       <button class="primary" data-local="start" ${enough ? '' : 'disabled'}>Start ${esc(g.name)}</button></div></div>`;
   } else if (control) {
-    menu = `<div class="card"><h3>Pick a game</h3><div class="games">${GAMES.map((g) => `
-      <button class="gamecard" data-local="pick" data-v="${g.id}"><span class="ge">${g.emoji}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></button>`).join('')}</div></div>`;
+    const per = 4, pages = Math.ceil(GAMES.length / per), pg = Math.min(ui.page || 0, pages - 1);
+    menu = `<div class="card"><h3>Pick a game${pages > 1 ? ` <small class="muted">· page ${pg + 1} of ${pages}</small>` : ''}</h3><div class="games">${GAMES.slice(pg * per, pg * per + per).map((g) => `
+      <button class="gamecard" data-local="pick" data-v="${g.id}"><span class="ge">${g.emoji}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></button>`).join('')}</div>
+      ${pages > 1 ? `<div class="row">${pg > 0 ? `<button class="ghost" data-local="page" data-v="${pg - 1}">‹ Back</button>` : ''}${pg < pages - 1 ? `<button class="primary" data-local="page" data-v="${pg + 1}">More games (${GAMES.length - (pg + 1) * per}) ›</button>` : ''}</div>` : ''}</div>`;
   } else {
     menu = `<div class="card center"><p class="wait">⏳ Waiting for ${capP && room.meta.tv ? who(capP) : 'the host'} to pick a game…</p>
       <p class="muted">Games: ${GAMES.map((g) => g.emoji + ' ' + esc(g.name)).join(' · ')}</p></div>`;
@@ -441,6 +443,7 @@ $app.addEventListener('click', async (e) => {
     else if (L === 'joinRoom') return joinRoom();
     else if (L === 'pick') ui.picking = btn.dataset.v;
     else if (L === 'cancelPick') ui.picking = null;
+    else if (L === 'page') { ui.page = +btn.dataset.v; render(); document.querySelector('.games')?.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     else if (L === 'start') {
       const settings = {};
       document.querySelectorAll('.setup-opt').forEach((s) => (settings[s.name] = s.value));
