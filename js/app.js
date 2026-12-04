@@ -16,6 +16,8 @@ let ui = { picking: null };    // local-only UI state inside a room
 let flash = '';
 const processed = new Set();
 let hostBusy = false, hostAgain = false;
+const REACTS = ['😂', '👏', '😮', '❤️', '🍅', '💩'];
+let seenReacts = null, lastReact = 0;
 
 // ---------------- boot ----------------
 async function boot() {
@@ -70,13 +72,14 @@ async function joinRoom() {
 }
 
 function enterRoom(c) {
-  code = c; screen = 'room'; ui = { picking: null }; processed.clear();
+  code = c; screen = 'room'; ui = { picking: null }; processed.clear(); seenReacts = null;
   history.replaceState(null, '', location.pathname + '?room=' + c);
   if (unsub) unsub();
   unsub = store.on(`rooms/${c}`, (r) => {
     room = r;
     if (!r || !r.meta) { leaveLocal('This game was closed by the host.'); return; }
     render();
+    showReacts();
     hostProcess();
   });
   store.onConnected(() => {
@@ -181,6 +184,7 @@ async function hostProcess(isTick) {
       }
     }
     if (isTick) runGame((mod, gc, s) => mod.tick && mod.tick(gc, s));
+    if (isTick) for (const [k, r] of Object.entries(room.react || {})) if (c.now - (r?.t || 0) > 8000) upd['react/' + k] = null;
 
     for (const [pid, v] of Object.entries(scores)) if (room.players?.[pid]) upd[`players/${pid}/score`] = v;
     if (gameChanged) upd.game = game;
@@ -212,6 +216,7 @@ function render() {
   const tvOn = screen === 'room' && !!room && amHost() && room.meta.tv;
   document.body.classList.toggle('tv', tvOn);
   document.documentElement.classList.toggle('tv', tvOn);
+  document.body.classList.toggle('has-react', !!document.querySelector('.reactbar'));
   if (screen === 'room') maybeQR();
 }
 
@@ -286,8 +291,9 @@ function roomView() {
     });
     const menu = control ? `<button class="small ghost" data-act="core:end" data-confirm="Tap again to end this game">⏹ End game</button>` : '';
     body = `<main class="game g-${game.id}">${view}</main><footer class="foot">${menu}</footer>`;
+    if (me && !(game.noReactions && game.noReactions(room.game.s || {}))) body += reactBar();
   } else {
-    body = lobbyView(c, me, control, host, tv);
+    body = lobbyView(c, me, control, host, tv) + (me ? reactBar() : '');
   }
   return top + body;
 }
@@ -330,6 +336,25 @@ function lobbyView(c, me, control, host, tv) {
   return `<main class="lobby">${joinBox}${menu}${tvNote}${plist}${scores}</main>${foot}`;
 }
 
+// ---------------- reactions: tap an emoji, it floats up on every screen ----------------
+const reactBar = () => `<div class="reactbar">${REACTS.map((e) => `<button class="react" data-react="${e}">${e}</button>`).join('')}</div>`;
+function showReacts() {
+  const r = room?.react || {};
+  if (seenReacts === null) { seenReacts = new Set(Object.keys(r)); return; }
+  for (const [k, x] of Object.entries(r)) {
+    if (seenReacts.has(k)) continue;
+    seenReacts.add(k);
+    if (!x || !REACTS.includes(x.e) || store.now() - (x.t || 0) > 6000) continue;
+    const d = document.createElement('div');
+    d.className = 'floaty';
+    d.style.left = (6 + Math.random() * 80) + '%';
+    const name = room.players?.[x.from]?.name;
+    d.innerHTML = `<span>${x.e}</span>${name ? `<small>${esc(name)}</small>` : ''}`;
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 3200);
+  }
+}
+
 // QR code: loaded on demand from a CDN; if unavailable, the URL and code are still shown.
 let qrCache = {};
 function maybeQR() {
@@ -358,7 +383,8 @@ function tickTimers() {
   document.querySelectorAll('[data-deadline]').forEach((el) => {
     const left = Math.max(0, +el.dataset.deadline - now);
     const total = +el.dataset.total || 1;
-    const t = el.querySelector('.t'); if (t) t.textContent = Math.ceil(left / 1000);
+    const sec = Math.ceil(left / 1000);
+    const t = el.querySelector('.t'); if (t) t.textContent = el.dataset.fmt === 'mmss' ? Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0') : sec;
     const bar = el.querySelector('.bar i'); if (bar) bar.style.width = (100 * left / total) + '%';
     el.classList.toggle('low', left < 5000);
   });
@@ -393,6 +419,18 @@ $app.addEventListener('click', async (e) => {
   if (!btn || btn.disabled) return;
   if (btn.dataset.nav) { screen = btn.dataset.nav; flash = ''; render(); return; }
   if (handleLook(btn)) { render(); return; }
+  if (btn.dataset.react) {
+    if (Date.now() - lastReact < 700 || !code) return;
+    lastReact = Date.now();
+    store.push(`rooms/${code}/react`, { e: btn.dataset.react, from: store.uid, t: store.now() });
+    return;
+  }
+  if (btn.dataset.g && room?.game) {
+    const g = getGame(room.game.id);
+    if (g && g.local) g.local(btn.dataset, { send, me: store.uid });
+    render();
+    return;
+  }
   if (!confirmed(btn)) return;
   const L = btn.dataset.local;
   if (L) {
