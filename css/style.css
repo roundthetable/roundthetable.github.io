@@ -150,11 +150,21 @@ textarea { resize: vertical; }
 .panels { display: grid; gap: 10px; }
 
 /* TV mode: the host screen is a big shared display */
-body.tv #app { max-width: 1400px; }
-body.tv .lobby { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; align-items: start; }
-body.tv .lobby .joinbox { grid-column: 1 / -1; justify-content: center; }
-body.tv .qr img { width: 220px; height: 220px; }
-body.tv .bigcode { font-size: 4.5rem; }
+body.tv #app { max-width: none; padding: 2.5vh 3.5vw; }
+body.tv .lobby { display: grid; grid-template-columns: minmax(220px, 27%) 1fr minmax(200px, 24%); gap: 0 1.6vw; align-items: start; }
+body.tv .lobby > .card { margin-top: 1.5vh; }
+body.tv .lobby .joinbox { grid-column: 1; grid-row: 1 / span 4; flex-direction: column; text-align: center; gap: 6px; }
+body.tv .lobby .joinbox p { margin: 2px 0; }
+body.tv .lobby .menu, body.tv .lobby .setup { grid-column: 2; grid-row: 1 / span 4; }
+body.tv .lobby .players, body.tv .lobby .scores, body.tv .lobby > button { grid-column: 3; }
+body.tv .qr img { width: min(30vh, 220px); height: auto; aspect-ratio: 1; }
+body.tv .bigcode { font-size: 3.2rem; letter-spacing: .15em; }
+body.tv .url { font-size: .85rem; }
+.games.tvgrid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gamecard.tile { grid-template-columns: 1fr; text-align: center; justify-items: center; padding: 1.2vh 6px; gap: 2px; min-height: 0; }
+.gamecard.tile .ge { grid-row: auto; font-size: min(2.1rem, 7vh); }
+.gamecard.tile b { font-size: min(.95rem, 3.4vh); line-height: 1.2; }
+body.tv .lobby .menu h3 { margin: 0 0 1vh; }
 body.tv .bigq { font-size: 2.6rem; }
 body.tv .panels { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 body.tv .qtext { font-size: 1.8rem; }
