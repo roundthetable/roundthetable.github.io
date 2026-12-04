@@ -6,6 +6,8 @@ import trivia from './trivia.js';
 import fib from './fib.js';
 import likely from './likely.js';
 import solitaire from './solitaire.js';
+import farkle from './farkle.js';
+import nerts from './nerts.js';
 
-export const GAMES = [questionNight, fib, likely, trivia, solitaire, hangman];
+export const GAMES = [questionNight, fib, likely, trivia, farkle, solitaire, nerts, hangman];
 export const getGame = (id) => GAMES.find((g) => g.id === id);
