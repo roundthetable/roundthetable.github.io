@@ -434,3 +434,20 @@ body.tv .sh-table:not(.big) { font-size: .8em; }
 .sh-helpbtn { display: block; margin: 0 auto 6px; }
 html.tv .sh-tvhow { padding: 1vh 1.4vw; margin: 1vh 0; } html.tv .sh-tvhow h3 { margin: 0 0 .3vh; }
 html.tv .sh-tvhow .sh-how { columns: 2; column-gap: 2.5vw; font-size: .85em; } html.tv .sh-tvhow .sh-how p, html.tv .sh-tvhow .sh-how ul { break-inside: avoid; margin: .3vh 0; }
+
+/* Yacht Night */
+.yt-card { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.yt-col { display: flex; flex-direction: column; gap: 4px; }
+.yt-box { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 2.6em; padding: 4px 8px; border-radius: 8px; background: var(--card2); color: inherit; font: inherit; text-align: left; border: 2px solid transparent; }
+.yt-box span { display: flex; flex-direction: column; font-weight: 700; font-size: .9em; line-height: 1.15; } .yt-box small { font-weight: 400; font-size: .72em; color: var(--muted); }
+.yt-box b { font-size: 1.1em; min-width: 1.6em; text-align: right; }
+.yt-box.open { cursor: pointer; border-color: var(--line); } .yt-box.open.pos { border-color: var(--accent); } .yt-box.open.pos b { color: var(--accent); }
+.yt-box.open.nil b { color: var(--muted); } .yt-box.done { opacity: .75; } .yt-box.done.zero b { color: var(--bad); } .yt-box.done small { display: none; }
+.yt-sub { display: flex; justify-content: space-between; padding: 2px 8px; font-size: .85em; color: var(--muted); } .yt-sub.got { color: var(--accent); font-weight: 700; }
+.yt-sub.total { font-size: 1.05em; font-weight: 800; color: inherit; border-top: 1px solid var(--line); padding-top: 4px; }
+.yt-feed .msg { margin: 4px 0; }
+.fk-row.off { opacity: .5; }
+html.tv .yt-card { font-size: .8em; gap: .6vh .8vw; } html.tv .yt-col { gap: .4vh; } html.tv .yt-box { min-height: 0; padding: .3vh .6vw; }
+html.tv .yt-feed .msg { margin: .5vh 0; padding: .6vh; }
+.yt-felt .dice-row { flex-wrap: nowrap; gap: 8px; } .yt-felt .die { width: min(3.4rem, 17vw); height: min(3.4rem, 17vw); }
+html.tv .yt-felt .die { width: min(6rem, 12vh); height: min(6rem, 12vh); }
