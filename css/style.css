@@ -428,3 +428,9 @@ body.tv .pz-show { max-height: 72vh; }
 body.tv .sh-tvgrid { grid-template-columns: 1.2fr 1fr; align-items: start; }
 body.tv .sh-mid { font-size: 1.6em; }
 body.tv .sh-table:not(.big) { font-size: .8em; }
+
+/* S^itH%*d how-to-play */
+.sh-how { text-align: left; } .sh-how p { margin: .45em 0; } .sh-how ul { margin: .2em 0 .5em; padding-left: 1.2em; } .sh-how li { margin: .2em 0; }
+.sh-helpbtn { display: block; margin: 0 auto 6px; }
+html.tv .sh-tvhow { padding: 1vh 1.4vw; margin: 1vh 0; } html.tv .sh-tvhow h3 { margin: 0 0 .3vh; }
+html.tv .sh-tvhow .sh-how { columns: 2; column-gap: 2.5vw; font-size: .85em; } html.tv .sh-tvhow .sh-how p, html.tv .sh-tvhow .sh-how ul { break-inside: avoid; margin: .3vh 0; }
