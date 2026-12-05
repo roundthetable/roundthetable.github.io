@@ -359,6 +359,16 @@ body.tv .wc { font-size: 1.5em; }
 .pz-tools { justify-content: center; gap: 6px; margin: 2px 0 8px; }
 .pz-wrap { position: relative; height: min(68vh, 760px); min-height: 340px; border-radius: 14px; overflow: hidden; background: #1d1829; touch-action: none; }
 .pz-board { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+/* while solving, the puzzle can use the whole width of a tablet or laptop */
+body:has(.pz-play) #app { max-width: 1500px; }
+/* tablets and laptops: a taller board that uses most of the screen */
+@media (min-width: 600px) and (min-height: 600px) { .pz-wrap { height: calc(100vh - 170px); max-height: none; } }
+/* sideways tablets and laptops: the race sits beside the board */
+@media (min-width: 900px) and (orientation: landscape) {
+  .pz-play { display: grid; grid-template-columns: 1fr minmax(220px, 26%); gap: 12px; align-items: start; }
+  .pz-play .pz-wrap { height: calc(100vh - 150px); min-height: 360px; }
+  .pz-side .card { margin-top: 0; }
+}
 .pz-tvgrid { display: grid; gap: 12px; }
 body.tv .pz-tvgrid { grid-template-columns: 1.7fr 1fr; align-items: start; }
 .pz-tvpic { text-align: center; }
