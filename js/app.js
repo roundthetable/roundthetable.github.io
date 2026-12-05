@@ -541,6 +541,7 @@ function morphChildren(a, b) {
 function morphEl(a, b) {
   for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && name !== 'data-armed') a.removeAttribute(name);
   for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  if (b.hasAttribute('data-keep')) return; // a game draws inside this itself (e.g. the puzzle board)
   if (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') return; // keep what the person typed
   if (a.tagName === 'SELECT') { const v = a.value; morphChildren(a, b); if ([...a.options].some((o) => o.value === v)) a.value = v; return; }
   if (a.dataset.armed) return; // keep "tap again" text
