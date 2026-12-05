@@ -138,9 +138,9 @@ export default {
     const done = s.fin[me] !== undefined;
     return `<div class="pz-top"><b>🧩 ${title}</b><span class="pz-stat" data-keep></span></div>
       <div class="row pz-tools"><button class="small ghost" data-g="hint">Hint picture</button><button class="small ghost" data-g="scatter">Scatter</button><button class="small ghost" data-g="fit">Fit</button></div>
-      <div class="pz-wrap" data-keep data-key="${esc(s.key)}"></div>
-      ${done ? `<div class="result good">✅ Solved in ${fmt(s.fin[me])}! ${Object.keys(s.fin).length === 1 ? 'You were first! 🥇' : ''}</div>` : ''}` +
-      race('The race') +
+      <div class="pz-play"><div class="pz-wrap" data-keep data-key="${esc(s.key)}"></div>
+      <div class="pz-side">${done ? `<div class="result good">✅ Solved in ${fmt(s.fin[me])}! ${Object.keys(s.fin).length === 1 ? 'You were first! 🥇' : ''}</div>` : ''}` +
+      race('The race') + `</div></div>` +
       (control ? `<button class="small ghost" data-confirm ${act('end')}>End the race for everyone</button>` : '');
   },
 
@@ -288,7 +288,11 @@ class Board {
     };
     const bb = this.cv.getBoundingClientRect();
     const ca = Math.min(3, Math.max(0.35, bb.width / Math.max(1, bb.height)));
-    let th = Math.sqrt((3.4 * PW * PH) / ca), tw = th * ca;
+    // Fit the table to the screen: a phone needs lots of spare table for loose pieces; a tablet or laptop
+    // has room for a much bigger picture (the table is this many times the picture's area).
+    const short = Math.min(bb.width, bb.height);
+    const spread = short >= 640 ? 1.9 : short >= 480 ? 2.5 : 3.4;
+    let th = Math.sqrt((spread * PW * PH) / ca), tw = th * ca;
     if (tw < PW * 1.25) { tw = PW * 1.25; th = tw / ca; }
     if (th < PH * 1.25) { th = PH * 1.25; tw = th * ca; }
     const slotsFor = (tw, th) => {
