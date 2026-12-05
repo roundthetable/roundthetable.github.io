@@ -116,10 +116,20 @@ const players = (all) => Object.entries(room?.players || {})
   .filter((p) => all || p.online !== false)
   .sort((a, b) => (a.joined || 0) - (b.joined || 0));
 const amHost = () => room?.meta?.hostId === store.uid;
+// The captain picks the games. It can be set by tapping 👑 by a name, and can pass along after every game.
 function captainId() {
-  if (!room?.meta?.tv) return null;
   const on = players();
-  return on.length ? on[0].id : null;
+  if (!on.length) return null;
+  const want = room?.meta?.captain;
+  if (want && on.some((p) => p.id === want)) return want;
+  if (!room?.meta?.tv && on.some((p) => p.id === room.meta.hostId)) return room.meta.hostId;
+  return on[0].id;
+}
+function nextCaptainId() {
+  const on = players();
+  if (!on.length) return null;
+  const i = on.findIndex((p) => p.id === captainId());
+  return on[(i + 1) % on.length].id;
 }
 const isControl = (pid) => pid === room?.meta?.hostId || pid === captainId();
 const joinUrl = () => location.origin + location.pathname + '?room=' + code;
@@ -187,7 +197,12 @@ async function hostProcess(isTick) {
           const settings = a.settings || {};
           game = { id: mod.id, settings, points: {}, s: mod.init({ ...c, settings }, settings) };
           gameChanged = true; upd.extra = null;
-        } else if (a.type === 'core:end') { game = null; gameChanged = true; upd.extra = null; }
+        } else if (a.type === 'core:end') {
+          if (game && room.meta?.rotate) upd['meta/captain'] = nextCaptainId(); // taking turns: next person is captain
+          game = null; gameChanged = true; upd.extra = null;
+        }
+        else if (a.type === 'core:captain' && a.pid && room.players?.[a.pid]) upd['meta/captain'] = a.pid;
+        else if (a.type === 'core:rotate') upd['meta/rotate'] = !!a.on;
         else if (a.type === 'core:kick' && a.pid) upd['players/' + a.pid] = null;
         else if (a.type === 'core:resetScores') for (const p of players(true)) upd[`players/${p.id}/score`] = 0;
       } else {
@@ -337,11 +352,16 @@ function lobbyView(c, me, control, host, tv) {
       <div class="qr" id="qr"></div>
       <div><p>Join on your phone at</p><p class="url">${esc(joinUrl().replace(/^https?:\/\//, ''))}</p>
       <p>Room code</p><p class="bigcode">${esc(code)}</p></div></div>` : '';
-  const plist = `<div class="card players"><h3>Players (${c.players.length})</h3>${all.length ? `<ul class="plist">${all.map((p) => `
-      <li class="${p.online === false ? 'off' : ''}">${who(p)}${p.id === cap ? ' <small class="tag">captain</small>' : ''}${p.id === room.meta.hostId ? ' <small class="tag">host</small>' : ''}
+  const rotate = !!room.meta.rotate, nextP = rotate && c.players.length > 1 ? c.player(nextCaptainId()) : null;
+  const capLine = capP ? `<p class="capline">👑 <b>${esc(capP.name)}</b> is the captain${nextP && nextP.id !== cap ? ` · next game: <b>${esc(nextP.name)}</b>` : ''}</p>` : '';
+  const capCtl = control && c.players.length > 1 ? `<div class="capctl"><button class="small ${rotate ? 'primary' : 'ghost'}" ${act('core:rotate', { on: !rotate })}>${rotate ? '🔄 Taking turns: ON' : '🔄 Take turns being captain'}</button>
+      <small class="muted">Tap 👑 by a name to make them captain.</small></div>` : '';
+  const plist = `<div class="card players"><h3>Players (${c.players.length})</h3>${capLine}${all.length ? `<ul class="plist">${all.map((p) => `
+      <li class="${p.online === false ? 'off' : ''}">${who(p)}${p.id === cap ? ' <small class="tag cap">👑 captain</small>' : ''}${p.id === room.meta.hostId ? ' <small class="tag">host</small>' : ''}
+      ${control && p.online !== false && p.id !== cap ? `<button class="crown" ${act('core:captain', { pid: p.id })} title="Make ${esc(p.name)} the captain" aria-label="Make ${esc(p.name)} the captain">👑</button>` : ''}
       <span class="pts">${p.score || 0}</span>
       ${control && p.online === false ? `<button class="x" ${act('core:kick', { pid: p.id })} title="Remove">✕</button>` : ''}</li>`).join('')}</ul>`
-      : `<p class="muted">Waiting for people to join…</p>`}</div>`;
+      : `<p class="muted">Waiting for people to join…</p>`}${capCtl}</div>`;
 
   let menu;
   if (control && ui.picking) {
@@ -358,11 +378,11 @@ function lobbyView(c, me, control, host, tv) {
       <button class="gamecard tile" data-local="pick" data-v="${g.id}"><span class="ge">${g.emoji}</span><b>${esc(g.name)}</b></button>`).join('')}</div></div>`;
   } else if (control) {
     const per = 4, pages = Math.ceil(GAMES.length / per), pg = Math.min(ui.page || 0, pages - 1);
-    menu = `<div class="card"><h3>Pick a game${pages > 1 ? ` <small class="muted">· page ${pg + 1} of ${pages}</small>` : ''}</h3><div class="games">${GAMES.slice(pg * per, pg * per + per).map((g) => `
+    menu = `<div class="card">${me && me === cap ? `<p class="yourpick">👑 You're the captain! Pick the next game.</p>` : ''}<h3>Pick a game${pages > 1 ? ` <small class="muted">· page ${pg + 1} of ${pages}</small>` : ''}</h3><div class="games">${GAMES.slice(pg * per, pg * per + per).map((g) => `
       <button class="gamecard" data-local="pick" data-v="${g.id}"><span class="ge">${g.emoji}</span><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></button>`).join('')}</div>
       ${pages > 1 ? `<div class="row">${pg > 0 ? `<button class="ghost" data-local="page" data-v="${pg - 1}">‹ Back</button>` : ''}${pg < pages - 1 ? `<button class="primary" data-local="page" data-v="${pg + 1}">More games (${GAMES.length - (pg + 1) * per}) ›</button>` : ''}</div>` : ''}</div>`;
   } else {
-    menu = `<div class="card center"><p class="wait">⏳ Waiting for ${capP && room.meta.tv ? who(capP) : 'the host'} to pick a game…</p>
+    menu = `<div class="card center"><p class="wait">⏳ Waiting for ${capP ? `👑 ${who(capP)}` : 'the host'} to pick a game…</p>
       <p class="muted">Games: ${GAMES.map((g) => g.emoji + ' ' + esc(g.name)).join(' · ')}</p></div>`;
   }
   const scores = anyScore ? scoreList(all, Object.fromEntries(all.map((p) => [p.id, p.score || 0])), "Tonight's scores") +
