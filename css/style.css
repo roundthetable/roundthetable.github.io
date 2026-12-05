@@ -377,3 +377,11 @@ body.tv .pz-show { max-height: 72vh; }
 .pz-count { text-align: center; font-size: 1.5em; font-weight: 800; color: var(--accent); margin: 4px 0 10px; }
 .pz-drop { position: relative; display: block; overflow: hidden; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 1.2rem; border-radius: var(--r); padding: .9em; margin: .6em 0; cursor: pointer; }
 .pz-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* ---------- Captain ---------- */
+.capline { margin: 0 0 8px; }
+.tag.cap { background: var(--accent); color: var(--accent-ink); }
+.plist .crown { min-height: 0; padding: 2px 6px; font-size: 1rem; background: transparent; border: 1px dashed var(--line); opacity: .75; margin-left: 4px; }
+.plist .crown:hover, .plist .crown:focus-visible { opacity: 1; border-style: solid; }
+.capctl { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.yourpick { margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 800; text-align: center; }
