@@ -140,10 +140,10 @@ textarea { resize: vertical; }
 .choices .c0 { border-color: var(--c0); } .choices .c1 { border-color: var(--c1); } .choices .c2 { border-color: var(--c2); } .choices .c3 { border-color: var(--c3); }
 .choices li.right { background: var(--good-bg); outline: 3px solid var(--good); } .choices li.dim { opacity: .4; }
 .bigchoices { display: grid; gap: 10px; }
-.choice { display: flex; gap: 12px; align-items: center; text-align: left; font-size: 1.2rem; font-weight: 700; padding: 16px; color: #fff; min-height: 64px; }
-.choice b { display: grid; place-items: center; width: 1.8em; height: 1.8em; border-radius: 50%; background: #0003; flex: none; }
-.choice.c0 { background: var(--c0); } .choice.c1 { background: var(--c1); } .choice.c2 { background: var(--c2); } .choice.c3 { background: var(--c3); }
-.choice:disabled { opacity: .35; } .choice.picked { opacity: 1; outline: 4px solid #fff; }
+button.choice { display: flex; gap: 12px; align-items: center; text-align: left; font-size: 1.2rem; font-weight: 700; padding: 16px; color: #fff; min-height: 64px; }
+button.choice b { display: grid; place-items: center; width: 1.8em; height: 1.8em; border-radius: 50%; background: #0003; flex: none; }
+button.choice.c0 { background: var(--c0); } button.choice.c1 { background: var(--c1); } button.choice.c2 { background: var(--c2); } button.choice.c3 { background: var(--c3); }
+button.choice:disabled { opacity: .35; } button.choice.picked { opacity: 1; outline: 4px solid #fff; }
 .answered { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 12px 0; }
 .chip { font-size: 1.5rem; padding: 4px 8px; border-radius: 999px; background: var(--card); opacity: .35; }
 .chip.in { opacity: 1; background: var(--good-bg); }
