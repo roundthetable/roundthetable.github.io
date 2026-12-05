@@ -122,6 +122,25 @@ function startPlay(s) {
   s.turn = best ? best.pid : s.order[0];
 }
 
+// Plain-English rules for first-timers. Shown on the setup screen, on the TV while everyone swaps, and behind a button on each phone.
+function howToHtml(r) {
+  const sp = ['<li><b>2 ↺</b> resets the pile. Anything can go on it.</li>',
+    '<li><b>10 🔥</b> burns the pile away, and you go again.</li>',
+    '<li><b>Four of the same number</b> in a row also burns the pile 🔥.</li>'];
+  if (r.seven) sp.push('<li><b>7 ⬇</b> means the next player has to play a 7 or lower.</li>');
+  if (r.three) sp.push('<li><b>3 👻</b> is see-through: it goes on anything, and the next player plays on the card under it.</li>');
+  if (r.eight) sp.push('<li><b>8 ⏭</b> skips the next player (two 8s skip two players).</li>');
+  return `<div class="sh-how">
+    <p><b>🎯 Goal:</b> get rid of all your cards. The last person still holding cards is the 💩 S^itH%*d.</p>
+    <p><b>🃏 Your cards:</b> 3 face-down (secret, even from you), 3 face-up on top of them, and 3 in your hand.${r.swap === false ? '' : ' Before the game starts, swap your best cards (high cards, 2s and 10s) into your face-up spots. You will need them later.'}</p>
+    <p><b>👉 Your turn:</b> play a card the <b>same or higher</b> than the top of the pile. You can play several of the same number at once. Your hand refills to 3 from the deck.</p>
+    <p><b>😬 Can't play?</b> You pick up the whole pile into your hand.</p>
+    <p><b>✨ Special cards:</b></p><ul>${sp.join('')}</ul>
+    <p><b>🏁 End game:</b> once the deck and your hand are gone, play your face-up cards. Then flip your face-down cards one at a time, blind. If the flipped card can't go on the pile, you pick up the pile with it.</p>
+    <p class="muted small">Tip: cards you can't play are dimmed, and the line under the pile always says what can go next. The lowest card starts.</p>
+  </div>`;
+}
+
 function nightScores(s) {
   const award = [50, 30, 20, 10];
   const sc = {};
@@ -136,6 +155,7 @@ export default {
   emoji: '💩',
   blurb: "Get rid of every card. Play equal or higher, or pick up the whole pile. 2 resets, 10 burns. Don't be the last one holding cards!",
   minPlayers: 2,
+  howTo: (st) => howToHtml({ seven: st.seven !== 'off', three: st.three === 'on', eight: st.eight === 'on', swap: st.swap !== 'off' }),
   setup: [
     { key: 'seven', label: '7 = next player plays 7 or lower', default: 'on', options: [['on', 'On'], ['off', 'Off']] },
     { key: 'three', label: '3 = see-through (plays on anything)', default: 'off', options: [['on', 'On'], ['off', 'Off']] },
@@ -205,6 +225,8 @@ export default {
     const back = (cls = '', attrs = '') => `<div class="shc back ${cls}" ${attrs}></div>`;
     const name = (pid) => (player(pid) ? esc(player(pid).name) : 'Someone');
 
+    const helpOpen = L.help ?? s.phase === 'swap';
+    const help = `<button class="small ghost sh-helpbtn" data-g="help" data-open="${helpOpen ? 1 : 0}">📖 ${helpOpen ? 'Hide the rules' : 'How to play'}</button>${helpOpen ? `<div class="card">${howToHtml(s.rules)}</div>` : ''}`;
     const rules = `<div class="sh-rules"><span>2 ↺ reset</span><span>10 🔥 burn</span><span>4 of a kind 🔥</span>${s.rules.seven ? '<span>7 ⬇ 7 or lower</span>' : ''}${s.rules.three ? '<span>3 👻 see-through</span>' : ''}${s.rules.eight ? '<span>8 ⏭ skip</span>' : ''}</div>`;
 
     // ---- the pile in the middle
@@ -245,7 +267,7 @@ export default {
 
     // TV or a watcher
     if (!me || !s.order.includes(me)) {
-      return rules + (s.phase === 'swap' ? `<p class="center turnmsg">🔄 Everyone is choosing their face-up cards…</p>` : `<p class="center turnmsg">🎴 ${who(player(s.turn))}'s turn</p>`) +
+      return rules + (s.phase === 'swap' ? `<p class="center turnmsg">🔄 Everyone is choosing their face-up cards…</p><div class="card sh-tvhow"><h3>📖 How to play</h3>${howToHtml(s.rules)}</div>` : `<p class="center turnmsg">🎴 ${who(player(s.turn))}'s turn</p>`) +
         `<div class="sh-tvgrid"><div>${pileView}${lastBox}</div>${others(false)}</div>` +
         (control ? `<button class="small ghost" ${act('skip')}>${s.phase === 'swap' ? 'Start now' : `Play ${esc(player(s.turn)?.name || '')}'s turn for them`}</button>` : '');
     }
@@ -264,7 +286,7 @@ export default {
         <p class="muted small">Face-up cards</p><div class="sh-table big">${[0, 1, 2].map((i) => `<div class="sh-slot">${back('under')}${card(s.up[me][i], 'over', done ? 'tabindex="-1"' : `data-g="swapup" data-id="${s.up[me][i]}"`)}</div>`).join('')}</div>
         <p class="muted small">Your hand</p><div class="sh-hand">${hand.map((id) => card(id, h === id ? 'sel' : '', done ? 'tabindex="-1"' : `data-g="swaphand" data-id="${id}"`)).join('')}</div>
         ${done ? '' : `<button class="big primary" ${act('ready')}>I'm ready</button>`}</div>`;
-      return rules + pileView + body + others(true) + (control ? `<button class="small ghost" ${act('skip')}>Start now (don't wait)</button>` : '');
+      return help + rules + pileView + body + others(true) + (control ? `<button class="small ghost" ${act('skip')}>Start now (don't wait)</button>` : '');
     }
 
     const sel = (L.sel || []).filter((id) => (src === 'hand' ? s.hands[me] : s.up[me]).includes(id));
@@ -294,11 +316,12 @@ export default {
     }).join('')}</div>`;
     body = `<div class="card sh-me"><p class="muted small">Your table</p>${myTable}
       <p class="muted small">Your hand (${hand.length})</p><div class="sh-hand">${hand.length ? hand.map((id) => card(id, `${sel.includes(id) ? 'sel' : ''} ${tapHand && !legal(s, R(id)) ? 'dim' : ''}`, tapHand ? `data-g="pick" data-id="${id}"` : 'tabindex="-1"')).join('') : '<span class="muted">empty</span>'}</div></div>`;
-    return rules + pileView + lastBox + status + buttons + body + others(true) +
+    return help + rules + pileView + lastBox + status + buttons + body + others(true) +
       (control && !mineTurn ? `<button class="small ghost" ${act('skip')}>Play ${esc(player(s.turn)?.name || '')}'s turn for them</button>` : '');
   },
 
   local(d, g) {
+    if (d.g === 'help') { L.help = d.open !== '1'; return; }
     const id = +d.id;
     if (d.g === 'pick') {
       const cur = L.sel || [];
@@ -311,6 +334,6 @@ export default {
 };
 
 // This device's selection (not shared)
-const L = { sel: [], sh: null };
+const L = { sel: [], sh: null, help: null };
 
 export const _test = { R, legal, topCard };
