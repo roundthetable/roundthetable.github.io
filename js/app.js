@@ -16,6 +16,7 @@ let ui = { picking: null };    // local-only UI state inside a room
 let flash = '';
 const processed = new Set();
 let hostBusy = false, hostAgain = false;
+let reloading = false; // set while this page reloads itself to update
 let rejoin = null; // last room this device was in, offered on the home screen
 const REACTS = ['😂', '👏', '😮', '❤️', '🍅', '💩'];
 let seenReacts = null, lastReact = 0;
@@ -146,7 +147,7 @@ const gctx = () => ({ send, put, me: store.uid, s: room?.game?.s || {}, extra: r
 // Every device (players and TV) only *requests* changes by pushing inputs.
 // The host device applies them in order, runs the game rules, and writes the result.
 async function hostProcess(isTick) {
-  if (!room || !code || !amHost()) return;
+  if (!room || !code || !amHost() || reloading) return;
   if (hostBusy) { hostAgain = true; return; }
   hostBusy = true;
   try {
@@ -172,6 +173,8 @@ async function hostProcess(isTick) {
     const inputs = room.inputs || {};
     for (const k of Object.keys(inputs).sort()) {
       if (processed.has(k)) continue;
+      // This device was opened before a new game was added: reload it fresh and let it pick up this request afterwards.
+      if (inputs[k]?.a?.type === 'core:start' && !getGame(inputs[k].a.game) && isControl(inputs[k].from) && refreshForUpdate(inputs[k].a.game)) return;
       processed.add(k);
       upd['inputs/' + k] = null;
       const { from, a } = inputs[k] || {};
@@ -208,7 +211,24 @@ async function hostProcess(isTick) {
 // ---------------- rendering ----------------
 function setFlash(m) { flash = m; render(); if (m) setTimeout(() => { if (flash === m) { flash = ''; render(); } }, 3500); }
 
+// Reload this page (once per missing game) to get the newest version of the app, staying in the same room.
+function refreshForUpdate(gameId) {
+  try {
+    const k = 'rtt-update-' + gameId;
+    if (sessionStorage.getItem(k)) return false;
+    sessionStorage.setItem(k, '1');
+  } catch { return false; }
+  reloading = true;
+  flash = 'Updating to the newest version…';
+  const u = new URL(location.href);
+  if (code) u.searchParams.set('room', code);
+  u.searchParams.set('u', Date.now());
+  location.replace(u.toString());
+  return true;
+}
+
 function render() {
+  if (reloading || (screen === 'room' && room?.game && !getGame(room.game.id) && refreshForUpdate(room.game.id))) return;
   let html;
   if (!store) html = `<div class="center"><div class="spinner"></div><p>Loading…</p></div>`;
   else if (screen === 'room' && room) html = roomView();
