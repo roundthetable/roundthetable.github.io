@@ -368,6 +368,7 @@ function lobbyView(c, me, control, host, tv) {
     const g = getGame(ui.picking);
     const enough = c.players.length >= (g.minPlayers || 1);
     menu = `<div class="card setup"><h3>${g.emoji} ${esc(g.name)}</h3><p>${esc(g.blurb)}</p>
+      ${g.howTo ? `<details class="rules"><summary>📖 How to play</summary>${g.howTo(Object.fromEntries((g.setup || []).map((o) => [o.key, o.default])))}</details>` : ''}
       ${(g.setup || []).map((o) => `<label>${esc(o.label)}<select name="${o.key}" class="setup-opt">${o.options.map(([v, l]) => `<option value="${esc(v)}" ${v === o.default ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`).join('')}
       ${enough ? '' : `<p class="warn">This game needs at least ${g.minPlayers} players.</p>`}
       <div class="row"><button class="ghost" data-local="cancelPick">Back</button>
