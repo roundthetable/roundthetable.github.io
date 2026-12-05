@@ -451,3 +451,16 @@ html.tv .yt-card { font-size: .8em; gap: .6vh .8vw; } html.tv .yt-col { gap: .4v
 html.tv .yt-feed .msg { margin: .5vh 0; padding: .6vh; }
 .yt-felt .dice-row { flex-wrap: nowrap; gap: 8px; } .yt-felt .die { width: min(3.4rem, 17vw); height: min(3.4rem, 17vw); }
 html.tv .yt-felt .die { width: min(6rem, 12vh); height: min(6rem, 12vh); }
+
+/* Drone Derby */
+.dd-canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 12px; background: #3b7a31; margin: 6px 0; touch-action: none; }
+html.tv .dd-canvas.tv { width: auto; max-width: 100%; height: min(80vh, calc((100vw - 4vw) * 9 / 16)); margin: 0 auto; }
+.dd-ctl { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 10px 4px; user-select: none; -webkit-user-select: none; }
+.dd-pad { position: relative; width: min(56vw, 230px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, var(--card2) 0 55%, var(--card) 56%); border: 3px solid var(--line); touch-action: none; flex: none; }
+.dd-pad::after { content: '⬆\A⬅  ➡\A⬇'; white-space: pre; position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); opacity: .35; font-size: 1.1rem; line-height: 1.6; pointer-events: none; }
+.dd-knob { position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; margin: -19% 0 0 -19%; border-radius: 50%; background: var(--accent); box-shadow: 0 4px 12px #0008; pointer-events: none; z-index: 1; }
+.dd-boost { width: min(30vw, 120px); aspect-ratio: 1; border-radius: 50%; font-size: 1.1rem; font-weight: 900; background: #ff5252; color: #fff; border: 4px solid #fff4; touch-action: none; line-height: 1.3; }
+.dd-boost.cool { background: var(--card2); color: var(--muted); }
+html.tv .dd-tvhow { position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); width: min(70vw, 1100px); opacity: .95; animation: ddfade .6s 4.5s forwards; pointer-events: none; }
+@keyframes ddfade { to { opacity: 0; visibility: hidden; } }
+html.tv .dd-tvhow .sh-how { columns: 2; }
