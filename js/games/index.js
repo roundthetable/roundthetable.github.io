@@ -8,7 +8,7 @@ import likely from './likely.js';
 import solitaire from './solitaire.js';
 import farkle from './farkle.js';
 import nerts from './nerts.js';
-import telephone from './telephone.js'; import crowns from './crowns.js'; import puzzle from './puzzle.js'; import shed from './shed.js';
+import telephone from './telephone.js'; import crowns from './crowns.js'; import puzzle from './puzzle.js'; import shed from './shed.js'; import yacht from './yacht.js';
 
-export const GAMES = [questionNight, fib, likely, telephone, puzzle, trivia, farkle, crowns, shed, solitaire, nerts, hangman];
+export const GAMES = [questionNight, fib, likely, telephone, puzzle, trivia, farkle, yacht, crowns, shed, solitaire, nerts, hangman];
 export const getGame = (id) => GAMES.find((g) => g.id === id);
