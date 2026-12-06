@@ -18,6 +18,7 @@ const processed = new Set();
 let hostBusy = false, hostAgain = false;
 let reloading = false; // set while this page reloads itself to update
 let rejoin = null; // last room this device was in, offered on the home screen
+let watching = false; // this screen is a "watch screen": a TV in another house showing the game, not a player
 const REACTS = ['😂', '👏', '😮', '❤️', '🍅', '💩'];
 let seenReacts = null, lastReact = 0;
 
@@ -32,7 +33,8 @@ async function boot() {
   if (saved?.name) { draft.name = saved.name; draft.avatar = saved.avatar || draft.avatar; }
   if (saved?.code) {
     const r = await store.get(`rooms/${saved.code}`);
-    if (r && r.meta && (r.meta.hostId === store.uid || (r.players && r.players[store.uid]))) {
+    if (r && r.meta && (r.meta.hostId === store.uid || (r.players && r.players[store.uid]) || saved.watch)) {
+      watching = !!saved.watch && r.meta.hostId !== store.uid && !(r.players && r.players[store.uid]);
       // Reloading inside a room goes straight back in; opening the app fresh offers a "Back to game" button instead.
       if (params.get('room') === saved.code) return enterRoom(saved.code);
       rejoin = saved.code;
@@ -58,7 +60,8 @@ async function createRoom() {
   const data = { meta: { hostId: store.uid, tv: !!draft.tv, created: now, hostOnline: true } };
   if (!draft.tv) data.players = { [store.uid]: { name: draft.name.trim().slice(0, 16), avatar: draft.avatar, joined: now, online: true, score: 0 } };
   await store.set(`rooms/${c}`, data);
-  saveSession({ code: c, name: draft.name, avatar: draft.avatar });
+  watching = false;
+  saveSession({ code: c, name: draft.name, avatar: draft.avatar, watch: false });
   enterRoom(c);
 }
 
@@ -73,7 +76,19 @@ async function joinRoom() {
     name: draft.name.trim().slice(0, 16), avatar: draft.avatar, online: true,
     joined: existing?.joined || store.now(), score: existing?.score || 0,
   });
-  saveSession({ code: c, name: draft.name, avatar: draft.avatar });
+  watching = false;
+  saveSession({ code: c, name: draft.name, avatar: draft.avatar, watch: false });
+  enterRoom(c);
+}
+
+// A second TV (for example at Grandma's house) that shows the game but doesn't play.
+async function watchRoom() {
+  const c = draft.code.trim().toUpperCase();
+  if (!c) return setFlash('Type the room code');
+  const meta = await store.get(`rooms/${c}/meta`);
+  if (!meta) return setFlash(`No game found with code ${c}`);
+  watching = true;
+  saveSession({ code: c, watch: true });
   enterRoom(c);
 }
 
@@ -152,7 +167,7 @@ document.addEventListener('visibilitychange', () => {
 
 function leaveLocal(msg) {
   if (unsub) unsub();
-  unsub = null; room = null; code = null; screen = 'home';
+  unsub = null; room = null; code = null; screen = 'home'; watching = false;
   saveSession({ code: null });
   history.replaceState(null, '', location.pathname);
   setFlash(msg || '');
@@ -164,6 +179,8 @@ const players = (all) => Object.entries(room?.players || {})
   .filter((p) => all || p.online !== false || (offSeen[p.id] && Date.now() - offSeen[p.id] < AWAY_GRACE))
   .sort((a, b) => (a.joined || 0) - (b.joined || 0));
 const amHost = () => room?.meta?.hostId === store.uid;
+// A watch screen is in the room without being the host or a player (if it later joins as a player, it stops being one).
+const isWatcher = () => watching && !amHost() && !room?.players?.[store.uid];
 // The captain picks the games. It can be set by tapping 👑 by a name, and can pass along after every game.
 function captainId() {
   const on = players();
@@ -304,7 +321,7 @@ function render() {
   const tmp = document.createElement('div');
   tmp.innerHTML = banner + html + toast + lookPanel();
   morphChildren($app, tmp);
-  const tvOn = screen === 'room' && !!room && amHost() && room.meta.tv;
+  const tvOn = screen === 'room' && !!room && ((amHost() && room.meta.tv) || isWatcher());
   document.body.classList.toggle('tv', tvOn);
   document.documentElement.classList.toggle('tv', tvOn);
   document.body.classList.toggle('has-react', !!document.querySelector('.reactbar'));
@@ -358,12 +375,17 @@ function joinView() {
     <p class="lbl">Pick your picture</p>
     ${avatarPicker()}
     <button class="big primary" data-local="joinRoom">Join</button>
+    <div class="watchbox">
+      <p><b>📺 Playing from another house?</b> Open this page on your TV or laptop there, type the room code, and tap below.
+      Your TV shows the game while everyone plays on their phones. (No name needed.)</p>
+      <button class="big" data-local="watchRoom">📺 Use this screen as a TV</button>
+    </div>
   </div>`;
 }
 
 function roomView() {
   const meta = room.meta, me = room.players?.[store.uid] ? store.uid : null;
-  const host = amHost(), tv = host && meta.tv;
+  const host = amHost(), tv = (host && meta.tv) || isWatcher();
   const control = isControl(store.uid);
   const game = room.game && getGame(room.game.id);
   const c = ctx();
@@ -371,7 +393,7 @@ function roomView() {
   let top = `<header class="top">
     <div class="roomcode">Code <b>${esc(code)}</b></div>
     ${game ? `<div class="gname">${game.emoji} ${esc(game.name)}</div>` : `<div class="gname">${esc(APP_NAME)}</div>`}
-    <div class="me">${myP ? who(myP) + ` <span class="pts">${myP.score || 0}</span>` : tv ? '📺 TV' : ''}${lookButton()}</div>
+    <div class="me">${myP ? who(myP) + ` <span class="pts">${myP.score || 0}</span>` : isWatcher() ? '📺 Watch screen' : tv ? '📺 TV' : ''}${lookButton()}</div>
   </header>`;
   if (!host && meta.hostOnline === false) {
     top += `<div class="warn">The host's device lost its connection. ${me ? `<button class="small" data-local="takeover">Take over as host</button>` : ''}</div>`;
@@ -436,7 +458,7 @@ function lobbyView(c, me, control, host, tv) {
   }
   const scores = anyScore ? scoreList(all, Object.fromEntries(all.map((p) => [p.id, p.score || 0])), "Tonight's scores") +
     (control ? `<button class="small ghost" data-act="core:resetScores" data-confirm="Tap again to reset all scores">Reset scores</button>` : '') : '';
-  const foot = `<footer class="foot">${host ? `<button class="small ghost" data-local="closeRoom" data-confirm="Tap again to close the room for everyone">Close room</button>` : `<button class="small ghost" data-local="leave" data-confirm="Tap again to leave">Leave</button>`}</footer>`;
+  const foot = `<footer class="foot">${host ? `<button class="small ghost" data-local="closeRoom" data-confirm="Tap again to close the room for everyone">Close room</button>` : isWatcher() ? `<button class="small ghost" data-local="leave">Stop watching</button>` : `<button class="small ghost" data-local="leave" data-confirm="Tap again to leave">Leave</button>`}</footer>`;
   const tvNote = room.meta.tv && control && !host ? `<p class="muted center">You're the captain: you pick games from your phone.</p>` : '';
   return `<main class="lobby">${joinBox}${menu}${tvNote}${plist}${scores}</main>${foot}`;
 }
@@ -545,6 +567,7 @@ $app.addEventListener('click', async (e) => {
     else if (L === 'createRoom') { rejoin = null; return createRoom(); }
     else if (L === 'rejoin') { const c = rejoin; rejoin = null; return enterRoom(c); }
     else if (L === 'joinRoom') return joinRoom();
+    else if (L === 'watchRoom') return watchRoom();
     else if (L === 'pick') ui.picking = btn.dataset.v;
     else if (L === 'cancelPick') ui.picking = null;
     else if (L === 'page') { ui.page = +btn.dataset.v; render(); document.querySelector('.games')?.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
@@ -554,8 +577,10 @@ $app.addEventListener('click', async (e) => {
       send({ type: 'core:start', game: ui.picking, settings });
       ui.picking = null;
     } else if (L === 'leave') {
-      await store.update(`rooms/${code}/players/${store.uid}`, { online: false });
-      leaveLocal('You left the game.');
+      if (isWatcher()) { watching = false; saveSession({ watch: false }); leaveLocal('Stopped watching.'); } else {
+        await store.update(`rooms/${code}/players/${store.uid}`, { online: false });
+        leaveLocal('You left the game.');
+      }
     } else if (L === 'closeRoom') { const c = code; leaveLocal('Room closed.'); await store.remove(`rooms/${c}`); }
     else if (L === 'takeover') {
       await store.update(`rooms/${code}/meta`, { hostId: store.uid, hostOnline: true, tv: false });
