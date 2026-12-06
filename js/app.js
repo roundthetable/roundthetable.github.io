@@ -81,9 +81,20 @@ function enterRoom(c) {
   code = c; screen = 'room'; ui = { picking: null }; processed.clear(); seenReacts = null;
   history.replaceState(null, '', location.pathname + '?room=' + c);
   if (unsub) unsub();
+  lastKey = null;
   unsub = store.on(`rooms/${c}`, (r) => {
     room = r;
     if (!r || !r.meta) { leaveLocal('This game was closed by the host.'); return; }
+    notePresence();
+    // Real-time games (Drone Derby) send lots of tiny updates in "extra". When nothing else changed,
+    // hand them straight to the game instead of redrawing the whole screen, so the action stays smooth.
+    const g = r.game && getGame(r.game.id);
+    if (g && g.onExtra && screen === 'room') {
+      const { extra: _x, ...rest } = r;
+      const key = JSON.stringify(rest);
+      if (key === lastKey) { try { g.onExtra($app, gctx()); } catch (e) { console.error(e); } return; }
+      lastKey = key;
+    } else lastKey = null;
     render();
     showReacts();
     hostProcess();
@@ -99,8 +110,45 @@ function enterRoom(c) {
       store.update(`rooms/${c}/players/${store.uid}`, { online: true });
     }
   });
+  keepAwake();
   render();
 }
+
+// ---------------- staying connected ----------------
+// Phones go to sleep or drop their connection for a moment between turns. A player only counts as "gone"
+// (so games skip or auto-play their turn) after being offline for a full minute.
+const AWAY_GRACE = 60000;
+const offSeen = {};
+let lastKey = null;
+function notePresence() {
+  const t = Date.now();
+  for (const [id, p] of Object.entries(room?.players || {})) {
+    if (p.online === false) { if (!offSeen[id]) offSeen[id] = t; } else delete offSeen[id];
+  }
+}
+// Keep the screen from locking while in a game (supported on most phones and browsers).
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    if (screen === 'room' && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => (wakeLock = null));
+    }
+  } catch (e) { wakeLock = null; }
+}
+// When a phone wakes up or comes back to this tab, say "I'm here" again right away.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !code || !store) return;
+  keepAwake();
+  if (room?.players?.[store.uid]) {
+    store.onDisconnectUpdate(`rooms/${code}/players/${store.uid}`, { online: false });
+    store.update(`rooms/${code}/players/${store.uid}`, { online: true });
+  }
+  if (room?.meta?.hostId === store.uid) {
+    store.onDisconnectUpdate(`rooms/${code}/meta`, { hostOnline: false });
+    store.update(`rooms/${code}/meta`, { hostOnline: true });
+  }
+});
 
 function leaveLocal(msg) {
   if (unsub) unsub();
@@ -113,7 +161,7 @@ function leaveLocal(msg) {
 // ---------------- helpers about the room ----------------
 const players = (all) => Object.entries(room?.players || {})
   .map(([id, p]) => ({ id, ...p }))
-  .filter((p) => all || p.online !== false)
+  .filter((p) => all || p.online !== false || (offSeen[p.id] && Date.now() - offSeen[p.id] < AWAY_GRACE))
   .sort((a, b) => (a.joined || 0) - (b.joined || 0));
 const amHost = () => room?.meta?.hostId === store.uid;
 // The captain picks the games. It can be set by tapping 👑 by a name, and can pass along after every game.
@@ -472,6 +520,7 @@ function confirmed(btn) {
 }
 
 $app.addEventListener('click', async (e) => {
+  keepAwake();
   const btn = e.target.closest('button');
   if (!btn || btn.disabled) return;
   if (btn.dataset.nav) { screen = btn.dataset.nav; flash = ''; render(); return; }
