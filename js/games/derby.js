@@ -9,8 +9,8 @@ import { esc, act, who } from '../util.js';
 
 const W = 1600, H = 900;                 // the world, in "pixels"
 const GATE_R = 48, DRONE_R = 18;
-const ACCEL = 760, DRAG = 1.8;            // top speed ~ ACCEL / DRAG
-const BOOST_MULT = 1.9, BOOST_MS = 900, BOOST_COOLDOWN = 4000;
+const ACCEL = 2100, DRAG = 5.2;           // top speed ~ ACCEL / DRAG (~400). High drag = the drone reacts quickly to your thumb
+const BOOST_MULT = 1.7, BOOST_MS = 900, BOOST_COOLDOWN = 4000;
 const STUN_MS = 800;
 const COLORS = ['#ff5252', '#40c4ff', '#ffd740', '#69f0ae', '#e040fb', '#ff9100', '#ffffff', '#b2ff59', '#ff80ab', '#18ffff', '#ffab40', '#8c9eff'];
 const PLACE_POINTS = [50, 30, 20, 10];
@@ -126,7 +126,7 @@ function step(dt, t) {
     else if (Math.hypot(d.vx, d.vy) > 30) {
       const want = Math.atan2(d.vy, d.vx);
       let diff = ((want - d.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-      d.a += diff * Math.min(1, dt * 8);
+      d.a += diff * Math.min(1, dt * 14);
     }
     // rings, in order
     if (!d.fin) {
@@ -160,10 +160,12 @@ function standings(drones, c) {
 
 // ---------------- drawing (same on every screen) ----------------
 const bgCache = {};
-function background(c, key) {
+function background(c, key, cw, ch) {
+  key = key + ':' + cw;
   if (bgCache.key === key) return bgCache.cv;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
   const x = cv.getContext('2d');
+  x.scale(cw / W, ch / H);
   const grd = x.createRadialGradient(W / 2, H / 2, 100, W / 2, H / 2, W * 0.7);
   grd.addColorStop(0, '#5fa847'); grd.addColorStop(1, '#3b7a31');
   x.fillStyle = grd; x.fillRect(0, 0, W, H);
@@ -212,8 +214,9 @@ function drawDrone(x, d, color, label, t, mine) {
 // list: [{pid, x, y, a, g, stun, fin}]
 function draw(cv, s, c, list, players, me, t) {
   const x = cv.getContext('2d');
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.drawImage(background(c, s.race + ':' + s.seed, cv.width, cv.height), 0, 0);
   x.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
-  x.drawImage(background(c, s.race + ':' + s.seed), 0, 0);
   const total = s.laps * 6;
   // rings: show which ones are still needed by anyone
   c.gates.forEach((gt, i) => {
@@ -310,15 +313,15 @@ function courseFor(s) {
 }
 
 // ---------------- phone controls ----------------
-let sendT = 0, pending = null, boostCount = 0, coolUntil = 0;
+let sendT = 0, pending = null, boostCount = 0, coolUntil = 0, flushT = 0;
 const bound = new WeakSet();
 function sendCtl(g, x, y, force) {
   const v = { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, b: boostCount };
   ctl[g.me] = v; // the host's own stick works instantly
   pending = v;
   const t = Date.now();
-  if (force || t - sendT > 90) { sendT = t; g.put('dd_' + g.me, pending); pending = null; }
-  else setTimeout(() => { if (pending) { sendT = Date.now(); g.put('dd_' + g.me, pending); pending = null; } }, 95);
+  if (force || t - sendT > 50) { sendT = t; g.put('dd_' + g.me, pending); pending = null; }
+  else if (!flushT) flushT = setTimeout(() => { flushT = 0; if (pending) { sendT = Date.now(); g.put('dd_' + g.me, pending); pending = null; } }, 55);
 }
 function bindPad(root, g) {
   const pad = root.querySelector('.dd-pad');
@@ -354,6 +357,23 @@ function bindPad(root, g) {
     });
   }
   if (bb) bb.classList.toggle('cool', Date.now() < coolUntil);
+}
+
+// Stick positions from every phone (the host uses them) and position snapshots from the host (everyone else uses them)
+function ingest(g) {
+  const ex = g.extra || {};
+  for (const [k, v] of Object.entries(ex)) if (k.startsWith('dd_') && k !== 'dd_snap' && v) { const pid = k.slice(3); if (pid !== g.me || !ctl[pid]) ctl[pid] = v; }
+  const sn = ex.dd_snap;
+  if (sn && sn.t !== lastSnapT) { lastSnapT = sn.t; snaps.push({ at: performance.now(), ...sn }); if (snaps.length > 3) snaps.shift(); }
+}
+function statusHtml(s, me, snap) {
+  const total = s.laps * 6;
+  const mine = snap && snap.r === s.race && me ? snap.d?.[me] : null;
+  const ord = (n) => ['', '1st', '2nd', '3rd'][n] || n + 'th';
+  if (s.phase === 'count') return 'Get ready… thumb on the pad!';
+  if (mine && mine[5]) return `🏁 Finished in ${(mine[5] / 1000).toFixed(1)}s · ${ord(mine[6])} place!`;
+  if (mine) return `Ring <b>${(mine[3] % 6) + 1}</b> next · ${mine[3]}/${total} done · ${ord(mine[6])} place`;
+  return 'GO GO GO!';
 }
 
 function howToHtml() {
@@ -435,16 +455,21 @@ export default {
     G = { ...g, players: playersList, mePlaying: s.order.includes(g.me) };
     const listEl = root.querySelector('.dd-canvas');
     if (listEl && listEl.dataset.players) { try { G.players = JSON.parse(listEl.dataset.players); } catch (e) { /* ignore */ } }
-    // stick inputs from everyone (the host uses them)
-    const ex = g.extra || {};
-    for (const [k, v] of Object.entries(ex)) if (k.startsWith('dd_') && k !== 'dd_snap' && v) { const pid = k.slice(3); if (pid !== g.me || !ctl[pid]) ctl[pid] = v; }
+    ingest(g);
     // the race on the host
     if (host && (!sim || sim.race !== s.race)) { sim = newSim(s); lastSnapPut = 0; }
-    // snapshots on everyone else
-    const sn = ex.dd_snap;
-    if (sn && sn.t !== lastSnapT) { lastSnapT = sn.t; snaps.push({ at: performance.now(), ...sn }); if (snaps.length > 3) snaps.shift(); }
     bindPad(root, g);
     if (!loop && listEl) loop = requestAnimationFrame(frame);
+  },
+
+  // Called instead of a full redraw when only stick positions / snapshots changed.
+  onExtra(root, g) {
+    if (!G || !g.s || g.s.race === undefined) return;
+    clockOff = g.now - Date.now();
+    G = { ...G, ...g, players: G.players, mePlaying: G.mePlaying };
+    ingest(g);
+    const el = root.querySelector('.dd-status');
+    if (el) { const h = statusHtml(g.s, g.me, g.extra?.dd_snap); if (el.innerHTML !== h) el.innerHTML = h; }
   },
 
   view(v) {
@@ -463,12 +488,7 @@ export default {
         (control ? `<div class="row"><button class="primary" ${act('again')}>🔁 Race again (new course)</button><button class="ghost" ${act('core:end')}>Back to game menu</button></div>` : `<p class="muted center">Waiting for the captain…</p>`);
     }
 
-    const snap = v.extra?.dd_snap;
-    const mine = snap && snap.r === s.race && me ? snap.d?.[me] : null;
-    const ord = ['', '1st', '2nd', '3rd'];
-    const status = !playing ? '' : s.phase === 'count' ? '<p class="center turnmsg mine">Get ready… thumb on the pad!</p>'
-      : mine && mine[5] ? `<p class="center turnmsg mine">🏁 Finished in ${(mine[5] / 1000).toFixed(1)}s · ${ord[mine[6]] || mine[6] + 'th'} place!</p>`
-      : mine ? `<p class="center turnmsg mine">Ring <b>${(mine[3] % 6) + 1}</b> next · ${mine[3]}/${total} done · ${ord[mine[6]] || mine[6] + 'th'} place</p>` : '<p class="center turnmsg mine">GO GO GO!</p>';
+    const status = playing ? `<p class="center turnmsg mine dd-status">${statusHtml(s, me, v.extra?.dd_snap)}</p>` : '';
 
     if (!playing) {
       return canvas + (s.phase === 'count' ? `<div class="card sh-tvhow dd-tvhow"><h3>📖 How to play</h3>${howToHtml()}</div>` : '') +
