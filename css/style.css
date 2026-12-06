@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark; /* tells TV/phone browsers this page is already dark, so they don't auto-darken it (that made dice dots vanish) */
   --bg: #1b2340; --card: #26305a; --card2: #303b6b; --ink: #f6f3ea; --muted: #b6bbd6;
   --accent: #ffb547; --accent-ink: #1b2340; --good: #5fd48a; --bad: #ff7a6b; --line: #3d4880;
   --c0: #e8594b; --c1: #3b82d6; --c2: #d9a01c; --c3: #2f9e5b;
@@ -296,6 +297,7 @@ html.tv .tp-step.new .tp-phrase { font-size: 2.6rem; }
 
 /* Color profiles, picked per device with the 🎨 button (see js/look.js) */
 html[data-theme="sunny"] {
+  color-scheme: light;
   --bg: #f6f2e8; --card: #ffffff; --card2: #ebe5d6; --ink: #1c2233; --muted: #555c70;
   --accent: #b35800; --accent-ink: #ffffff; --good: #1d7f45; --bad: #c0392b; --line: #d3cbb8;
   --input: #fffdf8; --good-bg: #d9f2e2; --good-ink: #124a2a; --bad-bg: #fbe0da; --bad-ink: #7a2216; --sel: #fff0d4;
@@ -343,7 +345,7 @@ html[data-theme="fireside"] {
 .wc.pickable { box-shadow: 0 0 0 3px #4caf50, 0 2px 4px rgba(0,0,0,.25); animation: wcpulse 1.4s infinite; }
 @keyframes wcpulse { 50% { box-shadow: 0 0 0 6px rgba(76,175,80,.45), 0 2px 4px rgba(0,0,0,.25); } }
 .wc-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 10px 0; }
-.wc-group { display: flex; gap: 4px; padding: 8px 6px 10px; border: 2px solid #4caf50; border-radius: 10px; background: rgba(76,175,80,.10); }
+.wc-group { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; box-sizing: border-box; gap: 4px; padding: 8px 6px 10px; border: 2px solid #4caf50; border-radius: 10px; background: rgba(76,175,80,.10); }
 .wc-group.loose { border: 2px dashed #999; background: transparent; }
 .turnmsg { font-size: 1.1em; margin: 6px 0; }
 .turnmsg.mine { font-weight: 800; color: #2e7d32; }
@@ -464,3 +466,6 @@ html.tv .dd-canvas.tv { width: auto; max-width: 100%; height: min(80vh, calc((10
 html.tv .dd-tvhow { position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); width: min(70vw, 1100px); opacity: .95; animation: ddfade .6s 4.5s forwards; pointer-events: none; }
 @keyframes ddfade { to { opacity: 0; visibility: hidden; } }
 html.tv .dd-tvhow .sh-how { columns: 2; }
+
+/* Wild Crowns: keep a big hand on screen on phones (cards wrap and shrink a little) */
+.wc-hand .wc { font-size: min(1em, 4.3vw); }
