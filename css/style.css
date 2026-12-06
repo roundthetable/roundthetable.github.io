@@ -469,3 +469,7 @@ html.tv .dd-tvhow .sh-how { columns: 2; }
 
 /* Wild Crowns: keep a big hand on screen on phones (cards wrap and shrink a little) */
 .wc-hand .wc { font-size: min(1em, 4.3vw); }
+
+/* Join screen: "use this screen as a TV" for a second household */
+.watchbox { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
+.watchbox p { color: var(--muted); font-size: .92em; margin: 0 0 10px; }
