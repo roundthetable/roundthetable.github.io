@@ -3,6 +3,7 @@ import { APP_NAME, FIREBASE_CONFIG } from './config.js';
 import { esc, act, who, scoreList } from './util.js';
 import { GAMES, getGame } from './games/index.js';
 import { applyLook, lookButton, lookPanel, handleLook } from './look.js';
+import { musicWhere, musicTap, musicButton, musicPanel, handleMusic } from './music.js';
 
 const AVATARS = ['🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐸', '🐵', '🐧', '🦉', '🦄', '🐙', '🐢', '🦖', '🐳', '🐝', '🐞', '🌵', '🍕', '🍩', '🚀', '⚽', '🎸', '🎨', '👑', '🤠', '🧙', '🦸', '👽', '🤖', '👵', '👴'];
 const CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels = no accidental words
@@ -319,7 +320,8 @@ function render() {
     ? `<div class="demo">Demo mode: open this page in more tabs to act as extra players. ${store.error ? '(Firebase error: ' + esc(store.error) + ')' : 'Add your Firebase settings to play across devices.'}</div>` : '';
   const toast = flash ? `<div class="toast">${esc(flash)}</div>` : '';
   const tmp = document.createElement('div');
-  tmp.innerHTML = banner + html + toast + lookPanel();
+  musicWhere({ inRoom: screen === 'room' && !!room, inGame: !!room?.game, tv: screen === 'room' && !!room && ((amHost() && room.meta.tv) || isWatcher()) });
+  tmp.innerHTML = banner + html + toast + lookPanel() + musicPanel();
   morphChildren($app, tmp);
   const tvOn = screen === 'room' && !!room && ((amHost() && room.meta.tv) || isWatcher());
   document.body.classList.toggle('tv', tvOn);
@@ -393,7 +395,7 @@ function roomView() {
   let top = `<header class="top">
     <div class="roomcode">Code <b>${esc(code)}</b></div>
     ${game ? `<div class="gname">${game.emoji} ${esc(game.name)}</div>` : `<div class="gname">${esc(APP_NAME)}</div>`}
-    <div class="me">${myP ? who(myP) + ` <span class="pts">${myP.score || 0}</span>` : isWatcher() ? '📺 Watch screen' : tv ? '📺 TV' : ''}${lookButton()}</div>
+    <div class="me">${myP ? who(myP) + ` <span class="pts">${myP.score || 0}</span>` : isWatcher() ? '📺 Watch screen' : tv ? '📺 TV' : ''}${musicButton()}${lookButton()}</div>
   </header>`;
   if (!host && meta.hostOnline === false) {
     top += `<div class="warn">The host's device lost its connection. ${me ? `<button class="small" data-local="takeover">Take over as host</button>` : ''}</div>`;
@@ -543,10 +545,11 @@ function confirmed(btn) {
 
 $app.addEventListener('click', async (e) => {
   keepAwake();
+  musicTap();
   const btn = e.target.closest('button');
   if (!btn || btn.disabled) return;
   if (btn.dataset.nav) { screen = btn.dataset.nav; flash = ''; render(); return; }
-  if (handleLook(btn)) { render(); return; }
+  if (handleLook(btn) || handleMusic(btn)) { render(); musicTap(); return; }
   if (btn.dataset.react) {
     if (Date.now() - lastReact < 700 || !code) return;
     lastReact = Date.now();
@@ -643,4 +646,5 @@ function morphEl(a, b) {
   morphChildren(a, b);
 }
 
+window.addEventListener('rtt-music', () => render()); // update "Now playing"
 boot();
