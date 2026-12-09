@@ -310,6 +310,7 @@ function refreshForUpdate(gameId) {
 
 function render() {
   if (reloading || (screen === 'room' && room?.game && !getGame(room.game.id) && refreshForUpdate(room.game.id))) return;
+  if (store) musicWhere({ inRoom: screen === 'room' && !!room, inGame: !!room?.game, tv: screen === 'room' && !!room && ((amHost() && room.meta.tv) || isWatcher()) });
   let html;
   if (!store) html = `<div class="center"><div class="spinner"></div><p>Loading…</p></div>`;
   else if (screen === 'room' && room) html = roomView();
@@ -320,7 +321,6 @@ function render() {
     ? `<div class="demo">Demo mode: open this page in more tabs to act as extra players. ${store.error ? '(Firebase error: ' + esc(store.error) + ')' : 'Add your Firebase settings to play across devices.'}</div>` : '';
   const toast = flash ? `<div class="toast">${esc(flash)}</div>` : '';
   const tmp = document.createElement('div');
-  musicWhere({ inRoom: screen === 'room' && !!room, inGame: !!room?.game, tv: screen === 'room' && !!room && ((amHost() && room.meta.tv) || isWatcher()) });
   tmp.innerHTML = banner + html + toast + lookPanel() + musicPanel();
   morphChildren($app, tmp);
   const tvOn = screen === 'room' && !!room && ((amHost() && room.meta.tv) || isWatcher());
