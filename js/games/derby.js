@@ -9,7 +9,7 @@ import { esc, act, who } from '../util.js';
 
 const W = 1600, H = 900;                 // the world, in "pixels"
 const GATE_R = 48, DRONE_R = 18;
-const ACCEL = 2100, DRAG = 5.2;           // top speed ~ ACCEL / DRAG (~400). High drag = the drone reacts quickly to your thumb
+const ACCEL = 2650, DRAG = 5.2;           // top speed ~ ACCEL / DRAG (~510). High drag = the drone reacts quickly to your thumb
 const BOOST_MULT = 1.7, BOOST_MS = 900, BOOST_COOLDOWN = 4000;
 const STUN_MS = 800;
 const COLORS = ['#ff5252', '#40c4ff', '#ffd740', '#69f0ae', '#e040fb', '#ff9100', '#ffffff', '#b2ff59', '#ff80ab', '#18ffff', '#ffab40', '#8c9eff'];
