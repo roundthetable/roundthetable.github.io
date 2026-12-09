@@ -7,6 +7,8 @@ import { bestPoker } from './tripoli.js';
 //  - The two players left of the dealer button put in the small and big blinds so there's something to play for.
 //  - Best 5-card hand from your 2 cards + the 5 shared cards wins the pot. Side pots are worked out for all-ins.
 //  - The game ends after the chosen number of hands, or when one player has all the chips. Most chips wins.
+//  - Buy-back (a setup option): a player who runs out of chips gets back in once with the starting chips.
+//    Those chips are paid back at the end, so the final standings count chips minus any buy-back.
 
 const SUITS = [
   { sym: '♠', col: '#1c2233' },
@@ -64,6 +66,7 @@ if (typeof document !== 'undefined' && !document.getElementById('holdem-css')) {
 .th-seats .fk-row.now { font-weight: 800; } .th-seats .fk-row.now .who::before { content: '👉 '; }
 .th-seats .fk-row.out { opacity: .45; }
 .th-tag { display: inline-block; font-size: .7em; font-weight: 800; padding: 1px 6px; border-radius: 8px; margin-left: 4px; background: #ffcf4a; color: #222; vertical-align: middle; }
+.th-tag.b { background: #e3ecff; color: #22408a; }
 .th-tag.d { background: #fff; color: #222; border: 1px solid #999; }
 .th-bet { font-size: .9em; }
 .th-mine { display: flex; justify-content: center; gap: 10px; margin: 8px 0 2px; }
@@ -87,7 +90,7 @@ body.tv .th-felt { padding: 2.5vh 2vw; } body.tv .th-pot { font-size: 1.6em; }`;
 // ---------------- game rules (run by the host) ----------------
 function norm(s) {
   s.order = s.order || []; s.chips = s.chips || {}; s.p = s.p || {}; s.hole = s.hole || {};
-  s.board = s.board || []; s.deck = s.deck || []; s.log = s.log || [];
+  s.board = s.board || []; s.deck = s.deck || []; s.log = s.log || []; s.bought = s.bought || {};
   for (const pid of Object.keys(s.p)) { const q = s.p[pid]; q.bet = q.bet || 0; q.put = q.put || 0; q.folded = !!q.folded; q.allIn = !!q.allIn; q.acted = !!q.acted; }
   return s;
 }
@@ -115,9 +118,20 @@ function post(s, pid, amt) {
   return a;
 }
 
+const canBuy = (s, pid) => s.buyback && !s.bought[pid] && !(s.chips[pid] > 0);
+const stillIn = (s) => s.order.filter((pid) => (s.chips[pid] || 0) > 0 || canBuy(s, pid));
+const net = (s, pid) => (s.chips[pid] || 0) - (s.bought[pid] ? s.start : 0);
+const byNet = (s) => [...s.order].sort((a, b) => net(s, b) - net(s, a));
+
 function startHand(ctx, s) {
+  const over = () => { s.phase = 'over'; s.p = {}; s.toAct = null; };
+  if ((s.hands && s.hand >= s.hands) || stillIn(s).length < 2) return over();
+  for (const pid of s.order) if (canBuy(s, pid) && ctx.isOnline(pid)) {
+    s.chips[pid] = s.start; s.bought[pid] = 1;
+    say(s, `💸 ${nameOf(ctx, pid)} bought back in with ${s.start} chips.`);
+  }
   const inGame = s.order.filter((pid) => (s.chips[pid] || 0) > 0);
-  if (inGame.length < 2 || (s.hands && s.hand >= s.hands)) { s.phase = 'over'; s.p = {}; s.toAct = null; return; }
+  if (inGame.length < 2) return over();
   s.hand++;
   if (s.rise && s.hand > 1 && (s.hand - 1) % s.rise === 0) { s.sb *= 2; s.bb *= 2; say(s, `⬆ The blinds went up to ${s.sb}/${s.bb}.`); }
   const has = (pid) => (s.chips[pid] || 0) > 0;
@@ -136,7 +150,7 @@ function startHand(ctx, s) {
   post(s, s.sbP, s.sb); post(s, s.bbP, s.bb);
   s.curBet = Math.max(s.p[s.sbP].bet, s.p[s.bbP].bet);
   s.minRaise = s.bb;
-  s.log = [];
+  s.log = s.log.filter((x) => x.startsWith('💸') || x.startsWith('⬆'));
   say(s, `Hand ${s.hand}: ${nameOf(ctx, s.sbP)} put in the small blind (${s.sb}), ${nameOf(ctx, s.bbP)} the big blind (${s.bb}).`);
   s.phase = 'bet';
   s.toAct = nextActor(s, s.bbP);
@@ -212,8 +226,7 @@ function showdown(ctx, s) {
 
 function endHand(ctx, s) {
   s.phase = 'showdown'; s.toAct = null; s.stepAt = ctx.now;
-  const left = s.order.filter((pid) => (s.chips[pid] || 0) > 0);
-  s.last = left.length < 2 || (s.hands && s.hand >= s.hands);
+  s.last = stillIn(s).length < 2 || (s.hands && s.hand >= s.hands);
 }
 
 function doAction(ctx, s, pid, a) {
@@ -250,7 +263,7 @@ function doAction(ctx, s, pid, a) {
 const autoAct = (ctx, s, pid) => doAction(ctx, s, pid, { type: s.p[pid].bet >= s.curBet ? 'check' : 'fold' });
 
 function endScores(s) {
-  const ranked = [...s.order].sort((a, b) => (s.chips[b] || 0) - (s.chips[a] || 0));
+  const ranked = byNet(s);
   const award = [50, 30, 20];
   return Object.fromEntries(ranked.map((pid, i) => [pid, award[i] ?? 10]));
 }
@@ -265,13 +278,14 @@ export default {
     { key: 'hands', label: 'How long?', default: '20', options: [['10', 'Quick (10 hands)'], ['20', 'Medium (20 hands)'], ['40', 'Long (40 hands)'], ['0', 'Until one player has all the chips']] },
     { key: 'chips', label: 'Starting chips', default: '1000', options: [['500', '500 chips'], ['1000', '1,000 chips'], ['2000', '2,000 chips']] },
     { key: 'blinds', label: 'Blinds', default: '10', options: [['5', '5 / 10'], ['10', '10 / 20'], ['25', '25 / 50']] },
+    { key: 'buyback', label: 'Allow buy-back?', default: 'yes', options: [['yes', 'Yes (once each, with the starting chips)'], ['no', 'No, out of chips means out']] },
     { key: 'rise', label: 'Blinds go up?', default: '10', options: [['0', 'No, keep them the same'], ['10', 'Double every 10 hands'], ['5', 'Double every 5 hands']] },
   ],
 
   init(ctx, st) {
     const order = shuffle(ctx.players.map((p) => p.id));
     const sb = +st.blinds || 10;
-    const s = { hand: 0, hands: +(st.hands ?? 20), sb, bb: sb * 2, rise: +st.rise || 0, order, chips: Object.fromEntries(order.map((p) => [p, +st.chips || 1000])) };
+    const s = { hand: 0, hands: +(st.hands ?? 20), sb, bb: sb * 2, rise: +st.rise || 0, start: +st.chips || 1000, buyback: st.buyback !== 'no', order, chips: Object.fromEntries(order.map((p) => [p, +st.chips || 1000])) };
     norm(s);
     startHand(ctx, s);
     return s;
@@ -327,8 +341,9 @@ export default {
     const seats = `<div class="card wc-scores th-seats"><h3>Table</h3>${s.order.map((pid) => {
       const q = s.p[pid];
       const tags = (pid === s.button ? '<span class="th-tag d">D</span>' : '') + (q && pid === s.sbP && s.street === 0 ? '<span class="th-tag">SB</span>' : '') + (q && pid === s.bbP && s.street === 0 ? '<span class="th-tag">BB</span>' : '');
-      const status = !q ? ((s.chips[pid] || 0) > 0 ? '' : 'out of chips') : q.folded ? 'folded' : q.allIn ? '<b>ALL IN</b>' : q.bet ? `bet ${q.bet}` : q.acted ? 'checked' : '';
-      return `<div class="fk-row ${pid === s.toAct ? 'now' : ''} ${!q || q.folded ? 'out' : ''}"><span>${who(player(pid))}${tags}</span><span class="th-bet muted">${status}</span><b>🪙 ${s.chips[pid] || 0}</b></div>`;
+      const tags2 = s.bought[pid] ? '<span class="th-tag b">bought back</span>' : '';
+      const status = !q ? ((s.chips[pid] || 0) > 0 ? '' : canBuy(s, pid) ? 'buys back next hand' : 'out of chips') : q.folded ? 'folded' : q.allIn ? '<b>ALL IN</b>' : q.bet ? `bet ${q.bet}` : q.acted ? 'checked' : '';
+      return `<div class="fk-row ${pid === s.toAct ? 'now' : ''} ${!q || q.folded ? 'out' : ''}"><span>${who(player(pid))}${tags}${tags2}</span><span class="th-bet muted">${status}</span><b>🪙 ${s.chips[pid] || 0}</b></div>`;
     }).join('')}</div>`;
 
     const log = s.log.length ? `<div class="card tp-log">${s.log.slice(-5).map((t) => `<div>${esc(t)}</div>`).join('')}</div>` : '';
@@ -346,8 +361,10 @@ export default {
       <div class="th-hint">${s.p[me].folded ? '<span class="muted">You folded this hand.</span>' : esc(myHint(s.hole[me], s.board))}</div>` : '';
 
     if (s.phase === 'over') {
-      const top = [...s.order].sort((a, b) => (s.chips[b] || 0) - (s.chips[a] || 0))[0];
-      return head + `<div class="result good">♠️ ${who(player(top))} wins with ${s.chips[top] || 0} chips!</div>` + seats + log +
+      const ranked = byNet(s), top = ranked[0], anyBuy = s.order.some((pid) => s.bought[pid]);
+      const standings = anyBuy ? `<div class="card wc-scores"><h3>Final standings <small class="muted">(buy-backs paid back)</small></h3>${ranked.map((pid) =>
+        `<div class="fk-row"><span>${who(player(pid))}</span><span class="muted">${s.chips[pid] || 0}${s.bought[pid] ? ` − ${s.start}` : ''}</span><b>${net(s, pid)}</b></div>`).join('')}</div>` : '';
+      return head + `<div class="result good">♠️ ${who(player(top))} wins with ${net(s, top)} chips!</div>` + standings + (anyBuy ? '' : seats) + log +
         (control ? `<button class="big primary" ${act('core:end')}>Back to game menu</button>` : '<p class="muted center">Thanks for playing!</p>');
     }
 
