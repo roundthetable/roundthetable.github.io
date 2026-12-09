@@ -5,7 +5,7 @@ import { esc, act, who, shuffle } from '../util.js';
 //  1. Cards are dealt to every player plus one extra hand nobody plays (the widow). The dealer may swap for it.
 //  2. Poker: the best 5-card poker hand found in each player's cards wins the Poker pocket (the app finds it).
 //  3. Rummy: the leader plays the lowest card of a suit; whoever holds the next card up in that suit plays it
-//     (the app plays it for them) until the run stops (Ace, or the next card is in the widow).
+//     (they tap it, or the app plays it for them after a few seconds) until the run stops (Ace, or the next card is in the widow).
 //     Whoever played the last card leads again. Playing a pay card wins its pocket:
 //     A♥ K♥ Q♥ J♥ 10♥, K♥+Q♥ by the same player, and 8-9-10 of one suit by the same player.
 //     The first player out of cards wins the Kitty plus 1 chip for every card left in the other hands.
@@ -30,7 +30,8 @@ const POCKETS = [
   { key: 'KQ', label: 'K♥ + Q♥' }, { key: '89T', label: '8-9-10' }, { key: 'kitty', label: 'Kitty' }, { key: 'poker', label: 'Poker' },
 ];
 const PAY = { 14: 'A', 13: 'K', 12: 'Q', 11: 'J', 10: 'T' };
-const STEP_MS = 900; // pause between cards when the app plays a run
+const STEP_MS = 900; // pause before the app says a run has stopped
+const AUTO_MS = 5000; // if the person holding the next card doesn't tap it, the app plays it for them
 
 // Styles for the Tripoli board and cards (kept here so the game is one file)
 if (typeof document !== 'undefined' && !document.getElementById('tripoli-css')) {
@@ -50,6 +51,7 @@ if (typeof document !== 'undefined' && !document.getElementById('tripoli-css')) 
 .wc.tp-pay { border-color: #c9a227; background: #fffbea; }
 .tp-log { font-size: .9em; } .tp-log div { padding: 2px 0; border-bottom: 1px solid var(--line); } .tp-log div:last-child { border-bottom: 0; font-weight: 700; }
 .card.tp-win { box-shadow: 0 0 0 3px #4caf50; }
+.wc.tp-next { outline: 4px solid #4caf50; transform: translateY(-6px); }
 body.tv .tp-board { grid-template-columns: repeat(9, 1fr); }`;
   document.head.append(st);
 }
@@ -129,7 +131,7 @@ function doPoker(ctx, s) {
   s.poker = Object.fromEntries(s.order.map((pid) => [pid, { cards: res[pid].cards, name: res[pid].name }]));
   say(s, `🃏 Poker: ${ties.map((p) => nameOf(ctx, p)).join(' & ')} won ${share} chip${share === 1 ? '' : 's'} with ${res[top].name.toLowerCase()}.`);
   s.phase = 'poker';
-  s.pokerAt = Date.now();
+  s.pokerAt = ctx.now;
 }
 
 function startPlay(s) {
@@ -137,13 +139,16 @@ function startPlay(s) {
   s.phase = 'lead';
 }
 
+const PK = (id) => 'c' + id; // played-card keys are strings so the database never turns them into a list
+const playedBy = (s, id) => s.played[PK(id)];
+
 function holderOf(s, id) { return s.order.find((pid) => (s.hands[pid] || []).includes(id)); }
 
 function playCard(ctx, s, pid, id) {
   const h = s.hands[pid];
   h.splice(h.indexOf(id), 1);
   s.seq = { suit: S(id), rank: R(id), by: pid, id };
-  s.played[id] = pid;
+  s.played[PK(id)] = pid;
   const win = (key, why) => {
     const amt = s.pot[key] || 0;
     s.chips[pid] += amt; s.pot[key] = 0;
@@ -151,10 +156,10 @@ function playCard(ctx, s, pid, id) {
     say(s, `💰 ${nameOf(ctx, pid)} played ${why} and won the ${POCKETS.find((p) => p.key === key).label} pocket (${amt} chip${amt === 1 ? '' : 's'}).`);
   };
   if (S(id) === HEARTS && PAY[R(id)]) win(PAY[R(id)], cname(id));
-  if (S(id) === HEARTS && (R(id) === 13 || R(id) === 12) && !s.won.KQ && s.played[ID(HEARTS, 13)] === pid && s.played[ID(HEARTS, 12)] === pid) win('KQ', 'the K♥ and Q♥');
+  if (S(id) === HEARTS && (R(id) === 13 || R(id) === 12) && !s.won.KQ && playedBy(s, ID(HEARTS, 13)) === pid && playedBy(s, ID(HEARTS, 12)) === pid) win('KQ', 'the K♥ and Q♥');
   if (R(id) >= 8 && R(id) <= 10 && !s.won['89T']) {
     const su = S(id);
-    if ([8, 9, 10].every((r) => s.played[ID(su, r)] === pid)) win('89T', `8-9-10${SUITS[su].sym}`);
+    if ([8, 9, 10].every((r) => playedBy(s, ID(su, r)) === pid)) win('89T', `8-9-10${SUITS[su].sym}`);
   }
   if (!h.length) goOut(ctx, s, pid);
 }
@@ -183,7 +188,7 @@ function lead(ctx, s, pid, suit) {
   const low = cards.reduce((a, b) => (R(a) < R(b) ? a : b));
   say(s, `▶ ${nameOf(ctx, pid)} led ${cname(low)}.`);
   playCard(ctx, s, pid, low);
-  if (s.phase === 'lead') { s.phase = 'run'; s.stepAt = Date.now(); }
+  if (s.phase === 'lead') { s.phase = 'run'; s.stepAt = ctx.now; }
   return true;
 }
 
@@ -200,7 +205,7 @@ function step(ctx, s) {
     return;
   }
   playCard(ctx, s, holder, ID(suit, next));
-  s.stepAt = Date.now();
+  s.stepAt = ctx.now;
 }
 
 function autoLead(ctx, s) {
@@ -252,6 +257,11 @@ export default {
       if (a.type === 'lead' && from === s.leader && lead(ctx, s, from, +a.suit)) return { state: s, scores: finish(s, before) };
       if (a.type === 'skip' && ctx.isControl(from) && from !== s.leader) { autoLead(ctx, s); return { state: s, scores: finish(s, before) }; }
     }
+    // the person holding the next card in the run plays it (the captain/host can also play it for someone)
+    if (s.phase === 'run' && a.type === 'runPlay' && s.seq && s.seq.rank + 1 === +a.rank && s.seq.suit === +a.suit) {
+      const h = holderOf(s, ID(s.seq.suit, s.seq.rank + 1));
+      if (h && (from === h || ctx.isControl(from))) { step(ctx, s); return { state: s, scores: finish(s, before) }; }
+    }
     if (s.phase === 'dealEnd' && a.type === 'next' && ctx.isControl(from)) { deal(ctx, s); return { state: s }; }
     return null;
   },
@@ -259,10 +269,14 @@ export default {
   tick(ctx, s) {
     norm(s);
     const before = s.phase;
-    const now = Date.now();
-    if (s.phase === 'run' && now - (s.stepAt || 0) >= STEP_MS) { step(ctx, s); return { state: s, scores: finish(s, before) }; }
+    const now = ctx.now;
+    if (s.phase === 'run' && s.seq) {
+      const next = s.seq.rank + 1, held = next <= 14 && holderOf(s, ID(s.seq.suit, next));
+      const wait = held && ctx.isOnline(held) ? AUTO_MS : STEP_MS;
+      if (now - (s.stepAt || 0) >= wait || now < (s.stepAt || 0) - 60000) { step(ctx, s); return { state: s, scores: finish(s, before) }; }
+    }
     if (s.phase === 'widow' && !ctx.isOnline(s.dealer)) { say(s, `${nameOf(ctx, s.dealer)} (dealer) kept their hand.`); doPoker(ctx, s); return { state: s }; }
-    if (s.phase === 'poker' && now - (s.pokerAt || 0) > 20000) { startPlay(s); return { state: s }; }
+    if (s.phase === 'poker' && Math.abs(now - (s.pokerAt || 0)) > 20000) { startPlay(s); return { state: s }; }
     if (s.phase === 'lead' && !ctx.isOnline(s.leader)) { autoLead(ctx, s); return { state: s, scores: finish(s, before) }; }
     return null;
   },
@@ -289,7 +303,10 @@ export default {
         <span class="muted">${s.hands[pid] ? s.hands[pid].length + (s.hands[pid].length === 1 ? ' card' : ' cards') : ''}</span><b>🪙 ${s.chips[pid] || 0}</b></div>`).join('')}</div>`;
 
     const log = s.log.length ? `<div class="card tp-log">${s.log.slice(-5).map((t) => `<div>${esc(t)}</div>`).join('')}</div>` : '';
-    const myHand = me && s.hands[me] ? `<div class="wc-hand tp-hand">${s.hands[me].map((id) => card(id)).join('')}</div>` : '';
+    const nextUp = s.phase === 'run' && s.seq && s.seq.rank < 14 ? ID(s.seq.suit, s.seq.rank + 1) : -1;
+    const myHand = me && s.hands[me] ? `<div class="wc-hand tp-hand">${s.hands[me].map((id) => id === nextUp
+      ? card(id, 'tp-next', act('runPlay', { suit: S(id), rank: R(id) }))
+      : card(id)).join('')}</div>` : '';
 
     // the card just played in the current run
     const runCard = s.seq && (s.phase === 'run' || s.phase === 'lead')
@@ -331,7 +348,14 @@ export default {
         const btns = suits.map((su) => { const low = s.hands[me].filter((id) => S(id) === su).reduce((a, b) => (R(a) < R(b) ? a : b)); return `<button class="big tp-lead" style="--sc:${SUITS[su].col}" ${act('lead', { suit: su })}>Lead ${esc(cname(low))}</button>`; }).join('');
         status = `<p class="center turnmsg mine">👉 Your lead! Start a run with the lowest card of any suit.</p><div class="tp-leads">${btns}</div>`;
       } else status = `<p class="center turnmsg">${who(player(s.leader))} is choosing a suit to lead…</p>` + (control ? `<button class="small ghost" ${act('skip')}>Lead for ${name(s.leader)}</button>` : '');
-    } else status = `<p class="center muted">The app plays the next card for whoever holds it.</p>`;
+    } else if (s.phase === 'run' && s.seq) {
+      const nextId = s.seq.rank < 14 ? ID(s.seq.suit, s.seq.rank + 1) : null;
+      const h = nextId !== null && holderOf(s, nextId);
+      const args = { suit: s.seq.suit, rank: s.seq.rank + 1 };
+      if (h && h === me) status = `<p class="center turnmsg mine">👉 You have the ${esc(cname(nextId))}!</p><div class="tp-leads"><button class="big primary" ${act('runPlay', args)}>Play ${esc(cname(nextId))}</button></div><p class="center muted">If you don't, the app plays it for you in a few seconds.</p>`;
+      else if (h) status = `<p class="center muted">Waiting for ${who(player(h))} to play the ${esc(cname(nextId))}…</p>` + (control ? `<button class="small ghost" ${act('runPlay', args)}>Play it for ${name(h)}</button>` : '');
+      else status = `<p class="center muted">Nobody can play the next card, so the run is stopping…</p>`;
+    }
     return head + runCard + status + (me && s.hands[me] ? `<h3 class="center">Your hand</h3>${myHand}` : '') + board + log + chipsTable;
   },
 };
