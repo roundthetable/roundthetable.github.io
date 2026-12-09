@@ -144,7 +144,10 @@ function nextSong() {
 // Walk through the song beat by beat, scheduling sounds a little ahead of time so it never stutters.
 function schedule() {
   if (!ac || !song) return;
-  while (nextT < ac.currentTime + 0.25) {
+  // If this device fell behind (busy or slow screen), skip the missed notes instead of trying to catch up.
+  if (nextT < ac.currentTime - 0.3) nextT = ac.currentTime + 0.05;
+  let guard = 0;
+  while (nextT < ac.currentTime + 0.25 && guard++ < 64) {
     const beat = 60 / song.bpm;
     // melody
     if (song.left <= 0.0001) {
