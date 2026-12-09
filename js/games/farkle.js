@@ -107,7 +107,7 @@ export default {
 
   tick(ctx, s) {
     norm(s);
-    if (s.phase === 'farkle' && Date.now() - (s.bustAt || 0) > 3000) { s.last = { pid: s.turn, pts: 0, bust: s.lost }; nextTurn(ctx, s); return { state: s }; }
+    if (s.phase === 'farkle' && Math.abs(Date.now() - (s.bustAt || 0)) > 3000) { s.last = { pid: s.turn, pts: 0, bust: s.lost }; nextTurn(ctx, s); return { state: s }; }
     if (s.phase !== 'over' && s.turn && !ctx.isOnline(s.turn)) { nextTurn(ctx, s); return { state: s }; }
     return null;
   },
