@@ -45,6 +45,7 @@ async function boot() {
   render();
   setInterval(tickTimers, 250);
   setInterval(() => hostProcess(true), 500);
+  setInterval(watchHost, 1000);
 }
 
 function readSession() { try { return JSON.parse(store.storage().getItem('fgn-session')); } catch { return null; } }
@@ -102,6 +103,7 @@ function enterRoom(c) {
     room = r;
     if (!r || !r.meta) { leaveLocal('This game was closed by the host.'); return; }
     notePresence();
+    noteGame(r);
     // Real-time games (Drone Derby) send lots of tiny updates in "extra". When nothing else changed,
     // hand them straight to the game instead of redrawing the whole screen, so the action stays smooth.
     const g = r.game && getGame(r.game.id);
@@ -247,6 +249,7 @@ async function hostProcess(isTick) {
     };
 
     const inputs = room.inputs || {};
+    let nudged = false;
     for (const k of Object.keys(inputs).sort()) {
       if (processed.has(k)) continue;
       // This device was opened before a new game was added: reload it fresh and let it pick up this request afterwards.
@@ -255,6 +258,7 @@ async function hostProcess(isTick) {
       upd['inputs/' + k] = null;
       const { from, a } = inputs[k] || {};
       if (!a || !a.type) continue;
+      if (a.type === 'core:nudge') { nudged = true; continue; } // another device says a timed step is overdue
       if (a.type.startsWith('core:')) {
         if (!isControl(from)) continue;
         if (a.type === 'core:start') {
@@ -275,7 +279,7 @@ async function hostProcess(isTick) {
         runGame((mod, gc, s) => mod.reduce(gc, s, from, a));
       }
     }
-    if (isTick) runGame((mod, gc, s) => mod.tick && mod.tick(gc, s));
+    if (isTick || nudged) runGame((mod, gc, s) => mod.tick && mod.tick(gc, s));
     if (isTick) for (const [k, r] of Object.entries(room.react || {})) if (c.now - (r?.t || 0) > 8000) upd['react/' + k] = null;
 
     for (const [pid, v] of Object.entries(scores)) if (room.players?.[pid]) upd[`players/${pid}/score`] = v;
@@ -286,6 +290,37 @@ async function hostProcess(isTick) {
   } finally {
     hostBusy = false;
     if (hostAgain) { hostAgain = false; setTimeout(() => hostProcess(), 0); }
+  }
+}
+
+// ---------------- nudging a sleepy host ----------------
+// Timed steps (the dealer's cards, computer players, "next round starts in 20 seconds") only run on the
+// host's timer. Browsers pause that timer when the host's screen sleeps or the page goes to the background,
+// but the host still answers incoming requests. So every other device runs the game's timer on a copy of
+// the game, and when a timed step is overdue it sends a tiny "nudge" request that makes the host catch up.
+const NUDGE_AFTER = 2500;
+let gameKey = '', overdueSince = 0, lastNudge = 0, nudgesNoChange = 0;
+function noteGame(r) {
+  const k = r?.game ? JSON.stringify(r.game) : '';
+  if (k !== gameKey) { gameKey = k; overdueSince = 0; nudgesNoChange = 0; }
+}
+function watchHost() {
+  if (!room?.game || !code || !store || reloading || screen !== 'room' || amHost()) { overdueSince = 0; return; }
+  if (!room.players?.[store.uid] && !isWatcher()) return;
+  const mod = getGame(room.game.id);
+  if (!mod || !mod.tick) return;
+  let due = false;
+  try {
+    const gc = { ...ctx(), settings: room.game.settings || {}, send() {}, put() {} };
+    due = !!mod.tick(gc, structuredClone(room.game.s || {}));
+  } catch (e) { due = false; }
+  const t = Date.now();
+  if (!due) { overdueSince = 0; return; }
+  if (!overdueSince) { overdueSince = t; return; }
+  if (nudgesNoChange >= 5) return; // the host isn't catching up; wait until something changes
+  if (t - overdueSince >= NUDGE_AFTER && t - lastNudge >= NUDGE_AFTER + Math.random() * 1500) {
+    lastNudge = t; nudgesNoChange++;
+    store.push(`rooms/${code}/inputs`, { from: store.uid, a: { type: 'core:nudge' }, t: store.now() });
   }
 }
 
