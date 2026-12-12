@@ -88,7 +88,9 @@ if (typeof document !== 'undefined' && !document.getElementById('blackjack-css')
 .bj-seat .bj-small { font-size: .85em; }
 .th-tag.b { background: #e3ecff; color: #22408a; }
 body.tv .bj-felt .wc { font-size: 2.2em; } body.tv .bj-seat .wc { font-size: 1.2em; }
-body.tv .bj-table { grid-template-columns: repeat(auto-fill, minmax(22vw, 1fr)); }`;
+body.tv .bj-table { grid-template-columns: repeat(auto-fill, minmax(22vw, 1fr)); }
+.bj-later { display: none !important; } .bj-gone { display: none !important; }
+.bj-pop { animation: bjpop .35s ease-out; } @keyframes bjpop { from { transform: translateY(-14px) scale(.85); opacity: 0; } }`;
   document.head.append(st);
 }
 
@@ -123,7 +125,7 @@ function newRound(ctx, s) {
     say(s, `💸 ${nameOf(ctx, pid)} bought back in with ${s.start} chips.`);
   }
   s.round++;
-  s.phase = 'bet'; s.bets = {}; s.hands = {}; s.dealer = []; s.hole = true; s.stepAt = ctx.now; s.peek = false;
+  s.phase = 'bet'; s.bets = {}; s.hands = {}; s.dealer = []; s.hole = true; s.stepAt = ctx.now; s.peek = false; s.revealAt = 0;
 }
 
 function deal(ctx, s) {
@@ -145,7 +147,7 @@ function deal(ctx, s) {
     for (const pid of who) for (const h of s.hands[pid]) h.done = true;
     s.peek = true;
     say(s, '😬 The dealer has Blackjack.');
-    s.phase = 'dealer'; s.hole = false; s.stepAt = ctx.now;
+    runDealer(ctx, s);
     return true;
   }
   s.phase = 'play'; s.stepAt = ctx.now;
@@ -156,7 +158,20 @@ function deal(ctx, s) {
 function checkAllDone(ctx, s) {
   if (s.phase !== 'play') return;
   if (playing(s).some((pid) => curHand(s, pid))) return;
-  s.phase = 'dealer'; s.hole = false; s.stepAt = ctx.now;
+  runDealer(ctx, s);
+}
+
+// The dealer plays out the whole hand as soon as the last player stands, so the table never waits on the
+// host's timer (a sleeping TV used to leave everyone stuck on "The dealer is playing…"). Every screen then
+// shows the dealer's cards one at a time on its own clock, starting from revealAt.
+const revealMs = (s) => Math.max(0, s.dealer.length - 2) * DEALER_MS + 700;
+function runDealer(ctx, s) {
+  s.hole = false;
+  const live = playing(s).some((pid) => s.hands[pid].some((h) => total(h.c).t <= 21 && !(isBJ(h.c) && !h.split)));
+  while (!s.peek && live && total(s.dealer).t < 17) s.dealer.push(draw(s));
+  settle(ctx, s);
+  s.revealAt = ctx.now;
+  s.stepAt = ctx.now + revealMs(s); // the next round's countdown starts after the dealer's cards are shown
 }
 
 function finishHand(h) { const t = total(h.c).t; if (t >= 21 || h.aces) h.done = true; }
@@ -187,11 +202,6 @@ function doMove(ctx, s, pid, type) {
   return true;
 }
 
-function dealerStep(ctx, s) {
-  const live = playing(s).some((pid) => s.hands[pid].some((h) => total(h.c).t <= 21 && !(isBJ(h.c) && !h.split)));
-  if (!s.peek && live && total(s.dealer).t < 17) { s.dealer.push(draw(s)); s.stepAt = ctx.now; return; }
-  settle(ctx, s);
-}
 
 function settle(ctx, s) {
   const d = total(s.dealer).t, dBJ = isBJ(s.dealer);
@@ -290,7 +300,7 @@ export default {
       for (const pid of playing(s)) if (!ctx.isOnline(pid) && curHand(s, pid)) { for (const h of s.hands[pid]) h.done = true; changed = true; }
       if (changed) { checkAllDone(ctx, s); return { state: s }; }
     }
-    if (s.phase === 'dealer' && (since >= DEALER_MS || skew)) { dealerStep(ctx, s); return { state: s }; }
+    if (s.phase === 'dealer') { runDealer(ctx, s); return { state: s }; } // a game saved by the older version
     if (s.phase === 'result' && !s.lastRound && (since >= RESULT_MS || skew)) {
       newRound(ctx, s);
       return { state: s, scores: s.phase === 'over' ? endScores(s) : null };
@@ -306,6 +316,19 @@ export default {
     else if (d.g === 'tip') L.tip = d.k;
   },
 
+  // show the dealer's cards and the results on this screen's own clock (no waiting on the host)
+  after(root, g) {
+    clearTimeout(revealTimer);
+    const off = (g.now || Date.now()) - Date.now();
+    const step = () => {
+      const now = Date.now() + off; let next = Infinity;
+      root.querySelectorAll('[data-at]').forEach((el) => { const at = +el.dataset.at; if (now >= at) el.classList.remove('bj-later'); else next = Math.min(next, at); });
+      root.querySelectorAll('[data-until]').forEach((el) => { const at = +el.dataset.until; if (now >= at) el.classList.add('bj-gone'); else next = Math.min(next, at); });
+      if (next < Infinity) revealTimer = setTimeout(step, Math.max(30, next - now));
+    };
+    step();
+  },
+
   view(v) {
     const { s, me, control, player, tv } = v;
     norm(s);
@@ -316,13 +339,19 @@ export default {
     const head = `<div class="roundinfo">Round ${s.round}${s.rounds ? ` of ${s.rounds}` : ''} · bets from ${s.min}</div>`;
     const resCls = (h) => (h.pay > h.bet ? 'win' : h.pay === h.bet ? 'push' : 'lose');
     const resTxt = (h) => `${esc(h.res)} ${h.pay > h.bet ? `+${h.pay - h.bet}` : h.pay === h.bet ? '' : `−${h.bet}`}`;
+    // the dealer's cards appear one by one; results show once the last one is down
+    const nowT = v.now || Date.now();
+    const revAt = s.phase === 'result' && s.revealAt ? s.revealAt : 0;
+    const revEnd = revAt ? revAt + revealMs(s) : 0;
+    const later = (at, html) => (!at || nowT >= at ? html : `<span class="bj-later" data-at="${at}">${html}</span>`);
+    const until = (at, html) => (!at || nowT >= at ? '' : `<span class="bj-pend" data-until="${at}">${html}</span>`);
 
     // the dealer's cards
     const hidden = s.hole && s.dealer.length === 2;
     const dealerTot = s.dealer.length ? (hidden ? `showing ${pts(s.dealer[0]) === 11 ? 'an Ace' : pts(s.dealer[0])}` : tot(s.dealer)) : '';
     const felt = `<div class="bj-felt"><div class="bj-label">Dealer</div>
-      <div class="wc-hand">${s.dealer.length ? s.dealer.map((id, i) => (i === 1 && hidden ? back : card(id))).join('') : back + back}</div>
-      <div class="bj-tot">${esc(dealerTot)}</div><div class="bj-rule">Blackjack pays 3 to 2 · dealer stands on all 17s</div></div>`;
+      <div class="wc-hand">${s.dealer.length ? s.dealer.map((id, i) => (i === 1 && hidden ? back : i >= 2 && revAt ? later(revAt + (i - 1) * DEALER_MS, card(id, 'bj-pop')) : card(id))).join('') : back + back}</div>
+      <div class="bj-tot">${until(revEnd, '…')}${later(revEnd, esc(dealerTot))}</div><div class="bj-rule">Blackjack pays 3 to 2 · dealer stands on all 17s</div></div>`;
 
     // everyone at the table
     const seat = (pid) => {
@@ -331,11 +360,14 @@ export default {
       let body;
       if (s.phase === 'bet') body = `<div class="bj-small">${s.bets[pid] ? `✅ bet ${s.bets[pid]}` : (s.chips[pid] || 0) > 0 ? '<span class="muted">choosing a bet…</span>' : canBuy(s, pid) ? 'buys back next round' : '<span class="muted">out of chips</span>'}</div>`;
       else if (!hs.length) body = '<div class="bj-small muted">sitting out</div>';
-      else body = hs.map((h) => `<div class="wc-hand">${h.c.map((id) => card(id)).join('')}</div><div class="bj-small"><b>${esc(tot(h.c))}</b> · bet ${h.bet}${h.dbl ? ' (doubled)' : ''}${h.res ? ` <span class="bj-res ${resCls(h)}">${resTxt(h)}</span>` : !h.done && s.phase === 'play' ? ' · <i>playing</i>' : ''}</div>`).join('');
-      return `<div class="bj-seat ${s.phase === 'bet' && !s.bets[pid] ? 'wait' : ''}"><div>${who(player(pid))}${tags}</div><div class="bj-small">🪙 ${s.chips[pid] || 0}</div>${body}</div>`;
+      else body = hs.map((h) => `<div class="wc-hand">${h.c.map((id) => card(id)).join('')}</div><div class="bj-small"><b>${esc(tot(h.c))}</b> · bet ${h.bet}${h.dbl ? ' (doubled)' : ''}${h.res ? ` ${later(revEnd, `<span class="bj-res ${resCls(h)}">${resTxt(h)}</span>`)}` : !h.done && s.phase === 'play' ? ' · <i>playing</i>' : ''}</div>`).join('');
+      const paid = revEnd ? hs.reduce((a, h) => a + (h.pay || 0), 0) : 0;
+      const chipsTxt = revEnd && nowT < revEnd ? `${until(revEnd, `🪙 ${(s.chips[pid] || 0) - paid}`)}${later(revEnd, `🪙 ${s.chips[pid] || 0}`)}` : `🪙 ${s.chips[pid] || 0}`;
+      return `<div class="bj-seat ${s.phase === 'bet' && !s.bets[pid] ? 'wait' : ''}"><div>${who(player(pid))}${tags}</div><div class="bj-small">${chipsTxt}</div>${body}</div>`;
     };
     const table = (skip) => { const list = s.order.filter((pid) => pid !== skip); return list.length ? `<div class="bj-table">${list.map(seat).join('')}</div>` : ''; };
-    const log = s.log.length ? `<div class="card tp-log">${s.log.slice(-4).map((t) => `<div>${esc(t)}</div>`).join('')}</div>` : '';
+    const logLines = s.log.slice(-4);
+    const log = logLines.length ? `<div class="card tp-log">${logLines.map((t, i) => (i === logLines.length - 1 && revEnd ? later(revEnd, `<div>${esc(t)}</div>`) : `<div>${esc(t)}</div>`)).join('')}</div>` : '';
     const rules = tv ? '' : `<details class="card th-rules"><summary><b>How to play</b> (first time? tap here)</summary>
       <ol><li>Pick your bet. When everyone has bet, you get 2 cards and the dealer gets 2 (one face down).</li>
       <li>Cards 2–10 count as their number, J Q K count 10, and an Ace counts 1 or 11, whichever helps.</li>
@@ -383,7 +415,7 @@ export default {
       mine = myHands.map((h, i) => `<div class="bj-mine ${h === cur && s.phase === 'play' ? 'cur' : ''}">${myHands.length > 1 ? `<div class="muted">Hand ${i + 1}</div>` : ''}
         <div class="wc-hand">${h.c.map((id) => card(id)).join('')}</div>
         <div class="bj-tot">${esc(tot(h.c))}</div><div class="muted">bet ${h.bet}${h.dbl ? ' (doubled)' : ''}</div>
-        ${h.res ? `<span class="bj-res ${resCls(h)}">${resTxt(h)}</span>` : ''}</div>`).join('');
+        ${h.res ? later(revEnd, `<span class="bj-res ${resCls(h)}">${resTxt(h)}</span>`) : ''}</div>`).join('');
       if (s.phase === 'play' && cur) {
         const have = s.chips[me] || 0;
         const can = { double: cur.c.length === 2 && !cur.aces && have >= cur.bet, split: cur.c.length === 2 && pts(cur.c[0]) === pts(cur.c[1]) && myHands.length < 4 && !cur.aces && have >= cur.bet };
@@ -403,11 +435,12 @@ export default {
       if (control) status += slow.filter((pid) => pid !== me).map((pid) => `<button class="small ghost" ${act('force', { pid })} data-confirm="Tap again to stand for ${name(pid)}">Stand for ${name(pid)}</button>`).join(' ');
     } else if (s.phase === 'dealer') status = `<p class="center turnmsg">The dealer is playing…</p>`;
     else if (s.phase === 'result') {
-      status = s.lastRound ? (control ? `<button class="big primary" ${act('next')}>See who won</button>` : '<p class="muted center">That was the last round…</p>')
-        : (control ? `<button class="big primary" ${act('next')}>Next round</button>` : '<p class="muted center">Next round coming up in a moment…</p>');
+      status = until(revEnd, `<p class="center turnmsg">The dealer is playing…</p>`) + later(revEnd, s.lastRound ? (control ? `<button class="big primary" ${act('next')}>See who won</button>` : '<p class="muted center">That was the last round…</p>')
+        : (control ? `<button class="big primary" ${act('next')}>Next round</button>` : '<p class="muted center">Next round coming up in a moment…</p>'));
     }
     return head + felt + mine + status + table(tv ? null : me) + log + rules;
   },
 };
 
 const L = { key: '', bet: 0, tip: '' };
+let revealTimer = 0;
