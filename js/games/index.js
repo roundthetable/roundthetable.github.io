@@ -9,7 +9,7 @@ import likely from './likely.js';
 import solitaire from './solitaire.js';
 import farkle from './farkle.js';
 import nerts from './nerts.js';
-import telephone from './telephone.js'; import crowns from './crowns.js'; import puzzle from './puzzle.js'; import shed from './shed.js'; import yacht from './yacht.js'; import derby from './derby.js'; import tripoli from './tripoli.js'; import holdem from './holdem.js'; import blackjack from './blackjack.js'; import mahjong from './mahjong.js'; import lastcard from './lastcard.js';
+import telephone from './telephone.js'; import crowns from './crowns.js'; import puzzle from './puzzle.js'; import shed from './shed.js'; import yacht from './yacht.js'; import derby from './derby.js'; import tripoli from './tripoli.js'; import holdem from './holdem.js'; import blackjack from './blackjack.js'; import mahjong from './mahjong.js'; import lastcard from './lastcard.js'; import crazy8 from './crazy8.js';
 
-export const GAMES = [questionNight, derby, fib, likely, telephone, puzzle, trivia, farkle, yacht, crowns, lastcard, tripoli, holdem, blackjack, mahjong, shed, solitaire, nerts, hangman];
+export const GAMES = [questionNight, derby, fib, likely, telephone, puzzle, trivia, farkle, yacht, crowns, lastcard, crazy8, tripoli, holdem, blackjack, mahjong, shed, solitaire, nerts, hangman];
 export const getGame = (id) => GAMES.find((g) => g.id === id);
