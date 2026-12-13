@@ -1,0 +1,81 @@
+// Perfect Pair cards (original deck for Round the Table).
+// DESCRIBE cards are what the judge turns over; THINGS cards are what everyone plays from their hand.
+// Family-friendly for ages 10 to 75. Add more anytime: one entry per line.
+
+export const DESCRIBE = [
+  ['Cozy', 'warm, snug, comfy'], ['Sticky', 'gooey, tacky, clingy'], ['Loud', 'noisy, booming, ear-splitting'], ['Fancy', 'elegant, posh, ritzy'],
+  ['Spooky', 'creepy, eerie, chilling'], ['Slow', 'sluggish, poky, taking forever'], ['Fast', 'speedy, quick, zippy'], ['Smelly', 'stinky, funky, pungent'],
+  ['Adorable', 'cute, sweet, precious'], ['Dangerous', 'risky, perilous, hazardous'], ['Sneaky', 'sly, tricky, crafty'], ['Brave', 'bold, fearless, heroic'],
+  ['Old-fashioned', 'vintage, retro, classic'], ['Delicious', 'tasty, yummy, scrumptious'], ['Annoying', 'irritating, pesky, bothersome'], ['Romantic', 'lovey-dovey, sweet, mushy'],
+  ['Expensive', 'pricey, costly, spendy'], ['Cheap', 'bargain, thrifty, a steal'], ['Mysterious', 'puzzling, secret, unexplained'], ['Lazy', 'sluggish, idle, couch-bound'],
+  ['Glamorous', 'dazzling, flashy, star-studded'], ['Grumpy', 'cranky, crabby, sour'], ['Cheerful', 'happy, sunny, upbeat'], ['Weird', 'odd, strange, bizarre'],
+  ['Crunchy', 'crispy, crackly, brittle'], ['Squishy', 'soft, spongy, mushy'], ['Hot', 'scorching, sizzling, steamy'], ['Frozen', 'icy, frosty, chilly'],
+  ['Wild', 'untamed, crazy, rowdy'], ['Peaceful', 'calm, quiet, serene'], ['Messy', 'sloppy, cluttered, chaotic'], ['Sparkly', 'glittery, shiny, dazzling'],
+  ['Heavy', 'hefty, weighty, massive'], ['Tiny', 'little, mini, teeny'], ['Gigantic', 'huge, enormous, colossal'], ['Patriotic', 'red, white and blue, proud'],
+  ['Healthy', 'nutritious, fit, wholesome'], ['Unhealthy', 'junky, greasy, guilty pleasure'], ['Popular', 'trendy, well-liked, a big hit'], ['Overrated', 'hyped up, not that great, meh'],
+  ['Underrated', 'overlooked, hidden gem, unsung'], ['Classic', 'timeless, traditional, iconic'], ['Scary', 'frightening, terrifying, hair-raising'], ['Funny', 'hilarious, silly, comical'],
+  ['Boring', 'dull, tedious, snooze-worthy'], ['Exciting', 'thrilling, exhilarating, a rush'], ['Relaxing', 'soothing, restful, chill'], ['Stressful', 'nerve-racking, tense, hectic'],
+  ['Noisy', 'clattering, racket, din'], ['Bright', 'brilliant, glowing, vivid'], ['Dark', 'shadowy, dim, gloomy'], ['Fluffy', 'fuzzy, puffy, soft'],
+  ['Prickly', 'spiky, thorny, sharp'], ['Slippery', 'slick, slimy, greasy'], ['Juicy', 'drippy, succulent, ripe'], ['Sour', 'tart, tangy, puckery'],
+  ['Sweet', 'sugary, candy-like, syrupy'], ['Salty', 'briny, savory, crunchy-good'], ['Spicy', 'fiery, peppery, hot hot hot'], ['Bland', 'plain, tasteless, ho-hum'],
+  ['Magical', 'enchanted, mystical, spellbinding'], ['Ancient', 'prehistoric, age-old, antique'], ['Futuristic', 'high-tech, space age, cutting-edge'], ['Rugged', 'tough, outdoorsy, rough'],
+  ['Elegant', 'graceful, refined, classy'], ['Clumsy', 'awkward, bumbling, butterfingers'], ['Smart', 'clever, brainy, genius'], ['Goofy', 'silly, dorky, wacky'],
+  ['Famous', 'well-known, celebrated, legendary'], ['Friendly', 'kind, welcoming, neighborly'], ['Bossy', 'pushy, controlling, in charge'], ['Shy', 'timid, bashful, quiet'],
+  ['Wise', 'sage, knowing, experienced'], ['Hungry', 'starving, ravenous, peckish'], ['Sleepy', 'drowsy, tired, yawning'], ['Energetic', 'lively, peppy, bouncing off the walls'],
+  ['Noble', 'honorable, dignified, regal'], ['Rotten', 'spoiled, nasty, gross'], ['Fresh', 'new, crisp, clean'], ['Sturdy', 'solid, strong, built to last'],
+  ['Fragile', 'delicate, breakable, handle with care'], ['Colorful', 'bright, vivid, rainbow'], ['Tropical', 'beachy, island, palm-tree'], ['Wintry', 'snowy, frosty, blizzardy'],
+  ['Festive', 'merry, jolly, celebratory'], ['Dramatic', 'theatrical, over the top, intense'], ['Mean', 'nasty, rude, unkind'], ['Generous', 'giving, kind, big-hearted'],
+  ['Competitive', 'cutthroat, driven, must win'], ['Lucky', 'fortunate, charmed, blessed'], ['Unlucky', 'jinxed, cursed, out of luck'], ['Nostalgic', 'memory lane, the good old days, sentimental'],
+  ['Wholesome', 'pure, good, heartwarming'], ['Outrageous', 'shocking, unbelievable, wild'], ['Bouncy', 'springy, lively, rubbery'], ['Shiny', 'gleaming, polished, glossy'],
+  ['Heroic', 'valiant, courageous, saves the day'], ['Comfortable', 'cushy, easy, relaxing'], ['Crowded', 'packed, jammed, elbow to elbow'], ['Quiet', 'silent, hushed, still'],
+  ['Minnesotan', 'oh ya, you betcha, ope'], ['Breakable', 'shatterable, flimsy, oops'], ['Tough', 'hard, strong, rugged'], ['Gross', 'disgusting, yucky, icky'],
+];
+
+export const THINGS = [
+  // people and characters
+  'My grandma', 'My grandpa', 'A pirate', 'A ninja', 'A cowboy', 'A mermaid', 'A superhero', 'A lumberjack', 'A ballerina', 'A wizard', 'A knight in armor',
+  'A substitute teacher', 'A lunch lady', 'A mail carrier', 'A dentist', 'A firefighter', 'A clown', 'A magician', 'A librarian', 'A rodeo clown', 'An astronaut',
+  'A toddler', 'A teenager', 'The neighbor kid', 'Santa Claus', 'The Easter Bunny', 'The Tooth Fairy', 'Bigfoot', 'A vampire', 'A zombie', 'A robot butler',
+  'Abraham Lincoln', 'George Washington', 'Albert Einstein', 'Cleopatra', 'Benjamin Franklin', 'Paul Bunyan', 'Babe the Blue Ox', 'Elvis', 'A game show host', 'A weather forecaster',
+  'My boss', 'The family dog', 'The family cat', 'A grumpy old man', 'A sweet old lady', 'A newborn baby', 'Twins', 'Aunt Marge', 'Uncle Bob', 'A hockey goalie',
+  'A Viking', 'A caveman', 'A mime', 'A drill sergeant', 'A yoga instructor', 'A tour guide', 'A truck driver', 'A park ranger', 'A fortune teller', 'A garden gnome',
+  // animals
+  'A moose', 'A loon', 'A walleye', 'A mosquito', 'A raccoon', 'A skunk', 'A sloth', 'A penguin', 'A giraffe', 'A puppy', 'A kitten', 'A goldfish',
+  'A llama', 'A goat', 'A pig in mud', 'A peacock', 'An octopus', 'A shark', 'A hamster', 'A squirrel at the bird feeder', 'A bald eagle', 'A T. rex', 'A unicorn', 'A dragon',
+  'A grizzly bear', 'A honey badger', 'A turtle', 'A chihuahua', 'A Great Dane', 'A rooster at 5 a.m.', 'A pelican', 'A deer in the headlights', 'A beaver', 'A wolf pack',
+  // food
+  'Tater tot hotdish', 'Lutefisk', 'Lefse', 'A corn dog', 'Cheese curds', 'Jell-O salad', 'Bacon', 'Broccoli', 'Brussels sprouts', 'Pizza', 'Leftover pizza',
+  'A gas station burrito', 'Fruitcake', 'Christmas cookies', 'Grandma\'s pie', 'Pickles', 'Spam', 'Sushi', 'Tacos', 'Meatloaf', 'Mac and cheese', 'Wild rice soup',
+  'Hot chocolate', 'Black coffee', 'A smoothie', 'Pancakes', 'Burnt toast', 'Popcorn', 'Cotton candy', 'A s\'more', 'Licorice', 'Candy corn', 'Kale',
+  'Hot sauce', 'A ghost pepper', 'Ice cream', 'Peanut butter', 'Sardines', 'Fried chicken', 'Green bean casserole', 'Mashed potatoes', 'Gravy', 'A turkey dinner',
+  'Mini donuts at the State Fair', 'Anything on a stick', 'A banana', 'A lemon', 'An onion', 'Garlic bread', 'Cereal at midnight', 'A birthday cake', 'Bars at a funeral', 'Ranch dressing',
+  // places
+  'The lake cabin', 'The State Fair', 'The Mall of America', 'Walmart on a Saturday', 'Costco', 'The DMV', 'The dentist\'s office', 'A hospital waiting room', 'Disney World', 'Las Vegas',
+  'Hawaii', 'Maui', 'Paris', 'The North Pole', 'The moon', 'Antarctica', 'The Grand Canyon', 'The Boundary Waters', 'Duluth in January', 'A fishing boat',
+  'An ice fishing house', 'A haunted house', 'A castle', 'A submarine', 'A treehouse', 'The basement', 'The garage', 'Grandma\'s kitchen', 'A school bus', 'A church potluck',
+  'A campground', 'A waterpark', 'A bowling alley', 'A gas station', 'The airport', 'A cruise ship', 'A library', 'A tire swing', 'A farm', 'Times Square on New Year\'s Eve',
+  'A rest stop', 'A minivan on a road trip', 'Summer camp', 'The principal\'s office', 'A hot tub', 'A sauna', 'Lake Superior', 'A corn maze', 'A hockey rink', 'The back seat',
+  // things
+  'A snowmobile', 'A drone', 'A riding lawn mower', 'A pontoon boat', 'A minivan', 'A monster truck', 'A unicycle', 'A hot air balloon', 'A tractor', 'A golf cart',
+  'A snow blower', 'A shovel', 'Long underwear', 'Ugly Christmas sweaters', 'Socks with sandals', 'A mullet', 'A man bun', 'A fanny pack', 'Crocs', 'A tuxedo',
+  'A wedding dress', 'A Halloween costume', 'A tiara', 'A cape', 'A cowboy hat', 'Mittens', 'Earmuffs', 'A Snuggie', 'Flip-flops', 'Wool socks',
+  'A rubber chicken', 'A whoopee cushion', 'Bubble wrap', 'Duct tape', 'A rubber duck', 'A lava lamp', 'A disco ball', 'A karaoke machine', 'An accordion', 'Bagpipes',
+  'A kazoo', 'A drum set', 'A banjo', 'A recorder in 4th grade', 'A smartphone', 'A flip phone', 'A fax machine', 'A VHS tape', 'A typewriter', 'A rotary phone',
+  'The TV remote', 'A selfie stick', 'A fidget spinner', 'A Rubik\'s Cube', 'Legos (barefoot)', 'A jigsaw puzzle', 'A board game night', 'Monopoly', 'A deck of cards', 'A treasure map',
+  'A treasure chest', 'A crystal ball', 'A magic wand', 'A time machine', 'A spaceship', 'A rocket', 'A robot vacuum', 'An air fryer', 'A slow cooker', 'A garden hose',
+  'A trampoline', 'A pogo stick', 'A skateboard', 'A tandem bike', 'A sled', 'A snowman', 'A snowball fight', 'Icicles', 'A blizzard', 'Black ice',
+  'A thunderstorm', 'A tornado warning', 'A rainbow', 'A sunrise over the lake', 'Northern lights', 'Fireworks', 'A bonfire', 'A campfire song', 'A hammock', 'A lawn flamingo',
+  'Christmas lights', 'A Christmas tree', 'Mistletoe', 'Tinsel', 'A gingerbread house', 'An elf on the shelf', 'A wrapped present', 'A gift card', 'Socks as a present', 'A fruitcake re-gift',
+  // activities and moments
+  'Ice fishing', 'Deer hunting season', 'Shoveling the driveway', 'Mowing the lawn', 'Doing taxes', 'A root canal', 'Jury duty', 'A family reunion', 'Thanksgiving dinner', 'Black Friday shopping',
+  'A road trip', 'Getting lost', 'Asking for directions', 'Assembling furniture', 'A group photo', 'A selfie', 'A Zoom call', 'Karaoke night', 'A dance-off', 'The chicken dance',
+  'The Macarena', 'A slow dance', 'A first date', 'A wedding toast', 'A surprise party', 'Bingo night', 'A pillow fight', 'A water balloon fight', 'Skinny-dipping', 'A cannonball dive',
+  'Snoring', 'Sleepwalking', 'A sneeze', 'Hiccups', 'Brain freeze', 'A dad joke', 'A knock-knock joke', 'Burping the alphabet', 'Talking with your mouth full', 'Elbows on the table',
+  'Cleaning your room', 'Doing the dishes', 'Folding laundry', 'Taking out the trash', 'Changing a diaper', 'Potty training', 'A nap', 'Sleeping in', 'Pulling an all-nighter', 'Monday morning',
+  'Friday afternoon', 'Summer vacation', 'The first snow', 'Spring cleaning', 'Daylight saving time', 'A snow day', 'Recess', 'Detention', 'A pop quiz', 'Graduation',
+  'Retirement', 'Learning to drive', 'Parallel parking', 'A traffic jam', 'A speeding ticket', 'Road construction season', 'A flat tire', 'Running out of gas', 'Jumper cables', 'A car wash',
+  'Watching paint dry', 'Binge-watching TV', 'A video game marathon', 'A rom-com', 'A horror movie', 'A documentary about mold', 'A soap opera', 'Reality TV', 'The Super Bowl', 'A hockey fight',
+  'The Minnesota Vikings', 'The Twins', 'Golf', 'Curling', 'Pickleball', 'Bowling', 'Yoga', 'A marathon', 'A hot dog eating contest', 'A spelling bee',
+  'Flying a drone', 'Part 107 test', 'A YouTube channel', 'A cat video', 'A group text', 'Autocorrect', 'Emojis', 'A password reset', 'Wi-Fi going out', 'The printer jamming',
+  'Grandpa\'s stories', 'Grandma\'s hugs', 'Family game night', 'Hide and seek', 'Duck, duck, gray duck', 'A sandcastle', 'A lemonade stand', 'A garage sale', 'A bake sale', 'Couponing',
+];
