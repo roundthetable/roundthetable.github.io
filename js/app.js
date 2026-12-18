@@ -1,7 +1,7 @@
 import { createStore } from './store.js';
 import { APP_NAME, FIREBASE_CONFIG } from './config.js';
 import { esc, act, who, scoreList } from './util.js';
-import { GAMES, getGame } from './games/index.js';
+import { GAMES, getGame, gameSections } from './games/index.js';
 import { applyLook, lookButton, lookPanel, handleLook } from './look.js';
 import { musicWhere, musicTap, musicButton, musicPanel, handleMusic } from './music.js';
 
@@ -364,7 +364,33 @@ function render() {
   document.body.classList.toggle('has-react', !!document.querySelector('.reactbar'));
   if (screen === 'room') maybeQR();
   if (screen === 'room' && room?.game) { const g = getGame(room.game.id); if (g && g.after) { try { g.after($app, gctx()); } catch (e) { console.error(e); } } }
+  fitTv();
 }
+
+// On the TV, nobody can scroll with a remote: if the lobby is taller than the screen, shrink it just enough to fit.
+function fitTv() {
+  // a game screen that's taller than the TV shrinks just enough to fit (screens that already fit are left alone)
+  const g = document.querySelector('body.tv main.game');
+  if (g) {
+    g.style.zoom = '';
+    const over = () => document.documentElement.scrollHeight > window.innerHeight + 1;
+    if (over()) {
+      // find the largest size that still fits (a few quick tries, smallest 55%)
+      let lo = 0.55, hi = 1;
+      for (let k = 0; k < 7; k++) { const mid = (lo + hi) / 2; g.style.zoom = mid; if (over()) hi = mid; else lo = mid; }
+      g.style.zoom = Math.floor(lo * 100) / 100;
+    }
+  }
+  document.querySelectorAll('body.tv .tvlobby > .tvcol').forEach((col) => {
+    col.style.zoom = '';
+    const over = () => col.getBoundingClientRect().bottom > window.innerHeight - 22;
+    if (!over()) return;
+    let lo = 0.55, hi = 1;
+    for (let k = 0; k < 7; k++) { const mid = (lo + hi) / 2; col.style.zoom = mid; if (over()) hi = mid; else lo = mid; }
+    col.style.zoom = Math.floor(lo * 100) / 100;
+  });
+}
+window.addEventListener('resize', () => fitTv());
 
 function homeView() {
   return `<div class="hometop">${lookButton()}</div><div class="home">
@@ -481,9 +507,11 @@ function lobbyView(c, me, control, host, tv) {
       <div class="row"><button class="ghost" data-local="cancelPick">Back</button>
       <button class="primary" data-local="start" ${enough ? '' : 'disabled'}>Start ${esc(g.name)}</button></div></div>`;
   } else if (control && tv) {
-    // The TV shows every game as a compact tile so the whole lobby fits on one screen (no scrolling with a remote).
-    menu = `<div class="card menu"><h3>Pick a game ${captainId() ? `<small class="muted">· or the captain picks by phone</small>` : ''}</h3><div class="games tvgrid">${GAMES.map((g) => `
-      <button class="gamecard tile" data-local="pick" data-v="${g.id}"><span class="ge">${g.emoji}</span><b>${esc(g.name)}</b></button>`).join('')}</div></div>`;
+    // The TV shows every game as a compact one-line tile, grouped into sections, so the whole lobby fits on
+    // one screen (no scrolling with a remote). fitTv() shrinks the lobby a little if it still doesn't fit.
+    menu = `<div class="card menu tvmenu"><h3>Pick a game <small class="muted">· ${GAMES.length} games${captainId() ? ' · or the captain picks by phone' : ''}</small></h3>${gameSections().map((sec) => `
+      <div class="tvsec"><h4>${sec.emoji} ${esc(sec.name)}</h4><div class="games tvgrid">${sec.games.map((g) => `
+      <button class="gamecard tile" data-local="pick" data-v="${g.id}"><span class="ge">${g.emoji}</span><b>${esc(g.name)}</b></button>`).join('')}</div></div>`).join('')}</div>`;
   } else if (control) {
     const per = 4, pages = Math.ceil(GAMES.length / per), pg = Math.min(ui.page || 0, pages - 1);
     menu = `<div class="card">${me && me === cap ? `<p class="yourpick">👑 You're the captain! Pick the next game.</p>` : ''}<h3>Pick a game${pages > 1 ? ` <small class="muted">· page ${pg + 1} of ${pages}</small>` : ''}</h3><div class="games">${GAMES.slice(pg * per, pg * per + per).map((g) => `
@@ -491,12 +519,14 @@ function lobbyView(c, me, control, host, tv) {
       ${pages > 1 ? `<div class="row">${pg > 0 ? `<button class="ghost" data-local="page" data-v="${pg - 1}">‹ Back</button>` : ''}${pg < pages - 1 ? `<button class="primary" data-local="page" data-v="${pg + 1}">More games (${GAMES.length - (pg + 1) * per}) ›</button>` : ''}</div>` : ''}</div>`;
   } else {
     menu = `<div class="card center"><p class="wait">⏳ Waiting for ${capP ? `👑 ${who(capP)}` : 'the host'} to pick a game…</p>
-      <p class="muted">Games: ${GAMES.map((g) => g.emoji + ' ' + esc(g.name)).join(' · ')}</p></div>`;
+      ${gameSections().map((sec) => `<p class="muted gsec"><b>${sec.emoji} ${esc(sec.name)}:</b> ${sec.games.map((g) => g.emoji + ' ' + esc(g.name)).join(' · ')}</p>`).join('')}</div>`;
   }
   const scores = anyScore ? scoreList(all, Object.fromEntries(all.map((p) => [p.id, p.score || 0])), "Tonight's scores") +
     (control ? `<button class="small ghost" data-act="core:resetScores" data-confirm="Tap again to reset all scores">Reset scores</button>` : '') : '';
   const foot = `<footer class="foot">${host ? `<button class="small ghost" data-local="closeRoom" data-confirm="Tap again to close the room for everyone">Close room</button>` : isWatcher() ? `<button class="small ghost" data-local="leave">Stop watching</button>` : `<button class="small ghost" data-local="leave" data-confirm="Tap again to leave">Leave</button>`}</footer>`;
   const tvNote = room.meta.tv && control && !host ? `<p class="muted center">You're the captain: you pick games from your phone.</p>` : '';
+  // TV: three columns (join info + scores | games | players); fitTv() shrinks any column that's taller than the screen.
+  if (tv) return `<main class="lobby tvlobby"><div class="tvcol" id="tvc1">${joinBox}${scores}${foot}</div><div class="tvcol" id="tvc2">${menu}${tvNote}</div><div class="tvcol" id="tvc3">${plist}</div></main>`;
   return `<main class="lobby">${joinBox}${menu}${tvNote}${plist}${scores}</main>${foot}`;
 }
 
