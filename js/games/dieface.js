@@ -7,14 +7,16 @@ const GRID = { 1: [25, 25], 2: [50, 25], 3: [75, 25], 4: [25, 50], 5: [50, 50], 
 const cache = {};
 function faceUrl(key) {
   if (cache[key] !== undefined) return cache[key];
-  const dots = key.split(',').filter(Boolean).map((k) => `<circle cx="${GRID[k][0]}" cy="${GRID[k][1]}" r="9.5" fill="#111"/>`).join('');
+  const red = key.startsWith('r:'); // Spicy Farkle: this face has red dots
+  const dot = red ? '#e01b1b' : '#111';
+  const dots = key.replace('r:', '').split(',').filter(Boolean).map((k) => `<circle cx="${GRID[k][0]}" cy="${GRID[k][1]}" r="9.5" fill="${dot}"/>`).join('');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ece6d6"/></linearGradient></defs><rect x="0" y="0" width="100" height="100" rx="16" fill="url(#g)"/>${dots}</svg>`;
   return (cache[key] = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
 }
 function paint(die) {
   const pips = die.querySelectorAll(':scope > i');
   if (pips.length !== 9) return;
-  const key = [...pips].map((p, k) => (p.classList.contains('on') ? k + 1 : '')).filter(Boolean).join(',');
+  const key = (die.classList.contains('spicy') ? 'r:' : '') + [...pips].map((p, k) => (p.classList.contains('on') ? k + 1 : '')).filter(Boolean).join(',');
   if (die.dataset.face === key) return;
   die.dataset.face = key;
   die.style.backgroundImage = faceUrl(key);
