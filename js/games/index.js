@@ -13,3 +13,17 @@ import telephone from './telephone.js'; import crowns from './crowns.js'; import
 
 export const GAMES = [questionNight, derby, fib, pair, likely, telephone, puzzle, hunt, trivia, farkle, yacht, crowns, lastcard, crazy8, casino, tripoli, holdem, blackjack, mahjong, shed, solitaire, nerts, hangman];
 export const getGame = (id) => GAMES.find((g) => g.id === id);
+// Sections for the game menu on the TV. A new game not listed here still shows up, under "More games".
+export const SECTIONS = [
+  ['🎉', 'Party & guessing', ['question-night', 'fib', 'pair', 'likely', 'telephone', 'trivia', 'hangman']],
+  ['🧩', 'Puzzles & action', ['puzzle', 'hunt', 'derby']],
+  ['🎲', 'Dice & tiles', ['farkle', 'yacht', 'mahjong']],
+  ['🃏', 'Cards', ['crowns', 'lastcard', 'crazy8', 'casino', 'tripoli', 'holdem', 'blackjack', 'shed', 'solitaire', 'nerts']],
+];
+export function gameSections() {
+  const used = new Set();
+  const out = SECTIONS.map(([emoji, name, ids]) => ({ emoji, name, games: ids.map(getGame).filter(Boolean).filter((g) => used.add(g.id)) }));
+  const rest = GAMES.filter((g) => !used.has(g.id));
+  if (rest.length) out.push({ emoji: '✨', name: 'More games', games: rest });
+  return out.filter((s) => s.games.length);
+}

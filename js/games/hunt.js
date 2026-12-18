@@ -35,7 +35,8 @@ body.tv .hs { display: grid; grid-template-columns: 1fr minmax(15em, 24%); gap: 
 body.tv #hs-head, body.tv #hs-last { grid-column: 1 / -1; }
 body.tv #hs-scroll { grid-column: 1; grid-row: 3 / span 3; max-height: none; overflow: hidden; }
 body.tv .hs-svg { max-height: 74vh; }
-body.tv #hs-list { grid-column: 2; flex-direction: column; align-items: stretch; font-size: 1.15em; }
+body.tv #hs-list { grid-column: 2; display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: .6vh .4vw; font-size: min(1.05em, 2.6vh); }
+body.tv #hs-list .hs-item { padding: .4vh .6vw; }
 body.tv #hs-tools { display: none; }
 body.tv #hs-bottom { grid-column: 2; }`;
   document.head.append(st);
