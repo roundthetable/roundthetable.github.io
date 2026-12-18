@@ -473,3 +473,18 @@ html.tv .dd-tvhow .sh-how { columns: 2; }
 /* Join screen: "use this screen as a TV" for a second household */
 .watchbox { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); }
 .watchbox p { color: var(--muted); font-size: .92em; margin: 0 0 10px; }
+
+/* TV game menu: sections of one-line tiles (emoji beside the name) so every game fits on one screen */
+.tvmenu .tvsec h4 { margin: .8vh 0 .5vh; font-size: min(1.05rem, 3vh); color: var(--accent); }
+.tvmenu .tvsec:first-of-type h4 { margin-top: 0; }
+.tvmenu .games.tvgrid { grid-template-columns: repeat(4, 1fr); gap: .6vh .45vw; }
+.tvmenu .gamecard.tile { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: .5vw; padding: 1vh .6vw; min-height: 0; }
+.tvmenu .gamecard.tile .ge { font-size: min(1.7rem, 5vh); flex: none; }
+.tvmenu .gamecard.tile b { font-size: min(1.05rem, 3.3vh); line-height: 1.15; }
+.gsec { margin: .4em 0; }
+/* TV lobby columns */
+body.tv .lobby.tvlobby { grid-template-columns: minmax(200px, 23%) 1fr minmax(180px, 21%); }
+body.tv .tvcol > .card { margin-top: 1.5vh; }
+body.tv .tvcol .foot { margin-top: 1.5vh; }
+body.tv .tvcol .scores li { padding: .5vh 0; }
+body.tv #tvc3 .plist li { padding: .6vh 0; }
