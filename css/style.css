@@ -176,7 +176,7 @@ body.tv .chip { font-size: 2.4rem; }
 
 /* reactions */
 .reactbar { position: fixed; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; box-shadow: 0 4px 16px #0006; z-index: 10; }
-.react { background: transparent; font-size: 1.5rem; min-height: 44px; padding: 2px 6px; }
+.react { background: transparent; font-size: 1.45rem; min-height: 44px; padding: 2px 4px; }
 body.has-react #app { padding-bottom: 90px; }
 html { scroll-padding-bottom: 96px; }
 .floaty { position: fixed; bottom: 80px; z-index: 30; pointer-events: none; text-align: center; animation: floatup 3s ease-out forwards; }
@@ -525,3 +525,9 @@ button.big .cz { font-size: 2em; }
 .ck-r { background: radial-gradient(circle at 35% 30%, #ff6b6b, #b01818 70%); box-shadow: 0 .08em .1em #0008, inset 0 0 0 .12em #e04040; }
 .sq.can .ck { box-shadow: 0 0 0 .12em #ffd54a, 0 .08em .1em #0008; }
 .duel-board.watch .sq { cursor: default; }
+
+/* 😴 / ⏰ nudges: bigger, wobble, with a little "your turn?" label */
+.floaty.nudge span { font-size: 3.6rem; animation: wobble .5s ease-in-out 3; }
+.floaty.nudge b { display: block; background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 2px 8px; margin: 2px 0; font-size: .95rem; white-space: nowrap; }
+html.tv .floaty.nudge span { font-size: 6.5rem; } html.tv .floaty.nudge b { font-size: 1.6rem; }
+@keyframes wobble { 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }

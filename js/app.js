@@ -20,7 +20,8 @@ let hostBusy = false, hostAgain = false;
 let reloading = false; // set while this page reloads itself to update
 let rejoin = null; // last room this device was in, offered on the home screen
 let watching = false; // this screen is a "watch screen": a TV in another house showing the game, not a player
-const REACTS = ['😂', '👏', '😮', '❤️', '🍅', '💩'];
+const REACTS = ['😂', '👏', '😮', '❤️', '🍅', '💩', '😴', '⏰'];
+const NUDGES = { '😴': 'Zzz… your turn?', '⏰': 'Hurry up!' }; // reactions that poke a slow player
 let seenReacts = null, lastReact = 0;
 
 // ---------------- boot ----------------
@@ -543,7 +544,10 @@ function showReacts() {
     d.className = 'floaty';
     d.style.left = (6 + Math.random() * 80) + '%';
     const name = room.players?.[x.from]?.name;
-    d.innerHTML = `<span>${x.e}</span>${name ? `<small>${esc(name)}</small>` : ''}`;
+    const nudge = NUDGES[x.e];
+    if (nudge) d.classList.add('nudge');
+    d.innerHTML = `<span>${x.e}</span>${nudge ? `<b>${nudge}</b>` : ''}${name ? `<small>${esc(name)}</small>` : ''}`;
+    if (nudge && x.from !== store.uid) { try { navigator.vibrate?.([120, 80, 120]); } catch {} }
     document.body.appendChild(d);
     setTimeout(() => d.remove(), 3200);
   }
