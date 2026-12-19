@@ -488,3 +488,13 @@ body.tv .tvcol > .card { margin-top: 1.5vh; }
 body.tv .tvcol .foot { margin-top: 1.5vh; }
 body.tv .tvcol .scores li { padding: .5vh 0; }
 body.tv #tvc3 .plist li { padding: .6vh 0; }
+
+/* Dutch Dash cards: solid color, big number, boy/girl mark */
+.pc.up.db { text-align: center; border: 2px solid #fff; }
+.pc.up.db0 { background: #d63a3a; color: #fff; }
+.pc.up.db1 { background: #2f6fd6; color: #fff; }
+.pc.up.db2 { background: #2e9a4b; color: #fff; }
+.pc.up.db3 { background: #f2c230; color: #3a2a00; }
+.pc.db .cr { font-size: .85em; }
+.pc.db .dbn { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.9em; font-weight: 900; line-height: 1; }
+.pc.db .cs { font-size: .9em; }
