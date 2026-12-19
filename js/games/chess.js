@@ -1,5 +1,5 @@
 import { esc, act } from '../util.js';
-import { duelInit, duelReduce, seatView, duelHeader, duelFooter, board, sideOf, finish, other } from './duel.js';
+import { duelInit, duelReduce, duelTick, OPPONENT, seatView, duelHeader, duelFooter, board, sideOf, finish, other } from './duel.js';
 
 // Chess with full rules: castling, en passant, promotion (you pick the piece), check, checkmate,
 // stalemate, 50-move rule and "not enough pieces to win" draws. Draws can also be agreed.
@@ -129,8 +129,9 @@ const G = {
   id: 'chess',
   name: 'Chess',
   emoji: '♟️',
-  blurb: 'The classic. Two players, one on each phone (or pass one around), everyone else watches on the TV.',
-  minPlayers: 2,
+  blurb: 'The classic. Play another person or the computer (easy, medium or hard) while everyone else watches on the TV.',
+  minPlayers: 1,
+  setup: [OPPONENT],
   sides: [['w', 'White'], ['b', 'Black']],
   fresh: () => ({ board: START, castle: 'KQkq', ep: -1, half: 0, moves: [] }),
   howTo: () => `<div class="sh-how">
@@ -139,7 +140,9 @@ const G = {
     <p><b>♚ Special moves</b> all work: castling (move the king two squares), en passant, and promotion (you choose the new piece).</p>
     <p><b>🤝 Draws:</b> stalemate, the 50-move rule, not enough pieces left to checkmate, or just agree to one.</p>
     <p class="muted small">White moves first. After a game, "Rematch" swaps colors.</p></div>`,
-  init(ctx) { return duelInit(ctx, G); },
+  init(ctx, st) { return duelInit(ctx, G, st); },
+  tick(ctx, s) { return duelTick(ctx, G, s); },
+  botMove: (s, side, level) => botMove(s, side, level),
   reduce(ctx, s, from, a) {
     const r = duelReduce(ctx, G, s, from, a);
     if (r !== undefined) return r;
@@ -154,6 +157,8 @@ const G = {
     const name = m.castle ? (m.castle === 'k' ? 'O-O' : 'O-O-O') : `${sqName(m.f)}${cap ? '×' : '–'}${sqName(m.t)}${m.promo ? '=' + m.promo.toUpperCase() : ''}`;
     s.moves = [...(s.moves || []), name + (check ? '+' : '')].slice(-200);
     s.offer = null;
+    s.note = null;
+    s.at = ctx.now;
     if (!legal(s, s.turn).length) return { state: s, scores: check ? finish(s, mover, 'Checkmate!') : finish(s, null, 'Stalemate: no legal moves, so it\'s a draw') };
     if (s.half >= 100) return { state: s, scores: finish(s, null, 'Draw by the 50-move rule') };
     if (notEnough(s.board)) return { state: s, scores: finish(s, null, 'Draw: not enough pieces left to checkmate') };
@@ -196,3 +201,80 @@ const G = {
 };
 export default G;
 export const _chess = { START, legal, apply, inCheck, attacked };
+
+// ---------- computer opponent ----------
+const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+// small positional nudges: knights/bishops like the center, pawns like to advance
+const CENTER = [0, 1, 2, 3, 3, 2, 1, 0];
+function evalWhite(b) {
+  let sc = 0;
+  for (let i = 0; i < 64; i++) {
+    const p = b[i];
+    if (p === '.') continue;
+    const t = p.toLowerCase(), w = isW(p), r = i >> 3, c = i & 7;
+    let v = VAL[t];
+    if (t === 'n' || t === 'b') v += 4 * (CENTER[r] + CENTER[c]);
+    else if (t === 'p') v += 6 * (w ? 6 - r : r - 1) + (c >= 2 && c <= 5 ? 4 * CENTER[r] : 0);
+    else if (t === 'q') v += CENTER[r] + CENTER[c];
+    else if (t === 'k') v += (w ? r === 7 : r === 0) && (c <= 2 || c >= 6) ? 20 : 0;
+    sc += w ? v : -v;
+  }
+  return sc;
+}
+const order = (b, ms) => ms.map((m) => ({ m, k: (b[m.t] !== '.' ? 10 * VAL[b[m.t].toLowerCase()] - VAL[b[m.f].toLowerCase()] + 1000 : 0) + (m.promo === 'q' ? 900 : 0) }))
+  .sort((x, y) => y.k - x.k).map((x) => x.m);
+let nodes = 0;
+function search(st, side, depth, alpha, beta, ply) {
+  nodes++;
+  const ms = legal(st, side);
+  if (!ms.length) return inCheck(st, side) ? -100000 + ply : 0;
+  const stand = (side === 'w' ? 1 : -1) * evalWhite(st.board);
+  if (depth <= 0) {
+    // look at captures a little further so the computer doesn't blunder into obvious trades
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    if (depth < -3 || nodes > 60000) return stand;
+    for (const m of order(st.board, ms.filter((x) => st.board[x.t] !== '.' || x.promo === 'q'))) {
+      const v = -search({ ...st, ...apply(st, m) }, side === 'w' ? 'b' : 'w', depth - 1, -beta, -alpha, ply + 1);
+      if (v >= beta) return v;
+      if (v > alpha) alpha = v;
+    }
+    return alpha;
+  }
+  let best = -Infinity;
+  for (const m of order(st.board, ms)) {
+    const v = -search({ ...st, ...apply(st, m) }, side === 'w' ? 'b' : 'w', depth - 1, -beta, -alpha, ply + 1);
+    if (v > best) best = v;
+    if (v > alpha) alpha = v;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+let memo = { k: '', m: null };
+// Picks the computer's move. Deeper levels think further ahead, inside a time budget so the host
+// device never freezes for long.
+export function botMove(st, side, level) {
+  const k = st.board + side + st.castle + st.ep + level + (st.moves || []).length;
+  if (memo.k === k) return memo.m;
+  const noise = level === 'easy' ? 250 : level === 'medium' ? 25 : 4;
+  const maxDepth = level === 'hard' ? 3 : level === 'medium' ? 2 : 1;
+  const deadline = Date.now() + (level === 'hard' ? 700 : 400);
+  let ms = order(st.board, legal(st, side)), m = ms[0];
+  const jitter = new Map(ms.map((x) => [x, Math.random() * noise]));
+  for (let d = 1; d <= maxDepth; d++) {
+    nodes = 0;
+    let best = -Infinity, bm = null, done = true;
+    const scored = [];
+    for (const x of ms) {
+      if (d > 1 && Date.now() > deadline) { done = false; break; }
+      const v = -search({ ...st, ...apply(st, x) }, side === 'w' ? 'b' : 'w', d - 1, -Infinity, -best + noise, 1) + jitter.get(x);
+      scored.push([x, v]);
+      if (v > best) { best = v; bm = x; }
+    }
+    if (bm && (done || best > -50000)) m = bm;
+    if (!done) break;
+    ms = scored.sort((a, b) => b[1] - a[1]).map((z) => z[0]); // best moves first next time
+  }
+  memo = { k, m };
+  return m;
+}

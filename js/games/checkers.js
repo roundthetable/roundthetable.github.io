@@ -1,4 +1,4 @@
-import { duelInit, duelReduce, seatView, duelHeader, duelFooter, board, sideOf, finish, other } from './duel.js';
+import { duelInit, duelReduce, duelTick, OPPONENT, seatView, duelHeader, duelFooter, board, sideOf, finish, other } from './duel.js';
 
 // Checkers (American / English draughts): 8x8, pieces on dark squares, Black moves first.
 // Jumps are required, a jump that can continue must continue (multi-jump), kings move one square
@@ -51,8 +51,9 @@ const G = {
   id: 'checkers',
   name: 'Checkers',
   emoji: '🔴',
-  blurb: 'Classic checkers for two: jumps are required, multi-jumps keep going, reach the far side to be crowned king.',
-  minPlayers: 2,
+  blurb: 'Classic checkers against another person or the computer: jumps are required, multi-jumps keep going, reach the far side to be crowned king.',
+  minPlayers: 1,
+  setup: [OPPONENT],
   sides: [['b', 'Black'], ['r', 'Red']],
   fresh: () => ({ board: START, chain: -1, quiet: 0, count: 0 }),
   howTo: () => `<div class="sh-how">
@@ -62,7 +63,9 @@ const G = {
     <p><b>♛ Kings:</b> reach the far row and your piece is crowned. Kings move and jump backward too.</p>
     <p><b>🏆 Win:</b> capture all the other player's pieces, or leave them with no move.</p>
     <p class="muted small">Black moves first. After a game, "Rematch" swaps colors.</p></div>`,
-  init(ctx) { return duelInit(ctx, G); },
+  init(ctx, st) { return duelInit(ctx, G, st); },
+  tick(ctx, s) { return duelTick(ctx, G, s); },
+  botMove: (s, side, level) => botMove(s, side, level),
   reduce(ctx, s, from, a) {
     const r = duelReduce(ctx, G, s, from, a);
     if (r !== undefined) return r;
@@ -79,6 +82,8 @@ const G = {
     s.board = b.join('');
     s.last = [m.f, m.t];
     s.offer = null;
+    s.note = null;
+    s.at = ctx.now;
     s.quiet = m.over !== undefined || !king(p) ? 0 : (s.quiet || 0) + 1;
     const mover = s.turn;
     // Keep jumping with the same piece?
@@ -125,3 +130,65 @@ const G = {
 };
 export default G;
 export const _checkers = { START, legal };
+
+// ---------- computer opponent ----------
+// Plays a move (one jump at a time, so a multi-jump is several steps) on a copy of the state.
+function step(st, m) {
+  const b = st.board.split('');
+  let p = b[m.f];
+  b[m.f] = '.';
+  if (m.over !== undefined) b[m.over] = '.';
+  const row = m.t >> 3, crowned = !king(p) && ((p === 'b' && row === 7) || (p === 'r' && row === 0));
+  if (crowned) p = p.toUpperCase();
+  b[m.t] = p;
+  const board = b.join('');
+  const more = m.over !== undefined && !crowned && pieceMoves(board, m.t, true).length;
+  return { st: { board, chain: more ? m.t : -1 }, same: !!more };
+}
+function evalFor(b, side) {
+  let sc = 0;
+  for (let i = 0; i < 64; i++) {
+    const p = b[i];
+    if (p === '.') continue;
+    const r = i >> 3, c = i & 7;
+    let v = king(p) ? 160 : 100;
+    if (!king(p)) v += 3 * (p === 'b' ? r : 7 - r); // men like to advance
+    if (c === 0 || c === 7) v += 4; // edges are safe
+    if ((p === 'b' && r === 0) || (p === 'r' && r === 7)) v += 6; // guarding the back row
+    sc += sideOfPiece(p) === side ? v : -v;
+  }
+  return sc;
+}
+const foe = (side) => (side === 'b' ? 'r' : 'b');
+let cnodes = 0;
+function csearch(st, side, depth, alpha, beta) {
+  cnodes++;
+  const ms = legal(st, side);
+  if (!ms.length) return -10000 - depth;
+  if (depth <= 0 && st.chain < 0 && !(ms[0].over !== undefined) || cnodes > 150000) return evalFor(st.board, side);
+  let best = -Infinity;
+  for (const m of ms) {
+    const { st: n, same } = step(st, m);
+    const v = same ? csearch(n, side, depth, alpha, beta) : -csearch(n, foe(side), depth - 1, -beta, -alpha);
+    if (v > best) best = v;
+    if (v > alpha) alpha = v;
+    if (alpha >= beta) break;
+  }
+  return best;
+}
+let cmemo = { k: '', m: null };
+export function botMove(st, side, level) {
+  const k = st.board + side + st.chain + level + (st.count || 0);
+  if (cmemo.k === k) return cmemo.m;
+  const depth = level === 'hard' ? 7 : level === 'medium' ? 4 : 1;
+  const noise = level === 'easy' ? 120 : level === 'medium' ? 15 : 2;
+  cnodes = 0;
+  let best = -Infinity, m = null;
+  for (const x of legal(st, side)) {
+    const { st: n, same } = step(st, x);
+    const v = (same ? csearch(n, side, depth - 1, -Infinity, Infinity) : -csearch(n, foe(side), depth - 1, -Infinity, Infinity)) + Math.random() * noise;
+    if (v > best) { best = v; m = x; }
+  }
+  cmemo = { k, m };
+  return m;
+}
