@@ -9,15 +9,16 @@ import likely from './likely.js';
 import solitaire from './solitaire.js';
 import farkle from './farkle.js';
 import nerts from './nerts.js';
-import telephone from './telephone.js'; import crowns from './crowns.js'; import puzzle from './puzzle.js'; import shed from './shed.js'; import yacht from './yacht.js'; import derby from './derby.js'; import tripoli from './tripoli.js'; import holdem from './holdem.js'; import blackjack from './blackjack.js'; import mahjong from './mahjong.js'; import lastcard from './lastcard.js'; import crazy8 from './crazy8.js'; import casino from './casino.js'; import pair from './pair.js'; import hunt from './hunt.js'; import dutch from './dutch.js';
+import telephone from './telephone.js'; import crowns from './crowns.js'; import puzzle from './puzzle.js'; import shed from './shed.js'; import yacht from './yacht.js'; import derby from './derby.js'; import tripoli from './tripoli.js'; import holdem from './holdem.js'; import blackjack from './blackjack.js'; import mahjong from './mahjong.js'; import lastcard from './lastcard.js'; import crazy8 from './crazy8.js'; import casino from './casino.js'; import pair from './pair.js'; import hunt from './hunt.js'; import dutch from './dutch.js'; import chess from './chess.js'; import checkers from './checkers.js';
 
-export const GAMES = [questionNight, derby, fib, pair, likely, telephone, puzzle, hunt, trivia, farkle, yacht, crowns, lastcard, crazy8, casino, tripoli, holdem, blackjack, mahjong, shed, solitaire, nerts, dutch, hangman];
+export const GAMES = [questionNight, derby, fib, pair, likely, telephone, puzzle, hunt, trivia, farkle, yacht, crowns, lastcard, crazy8, casino, tripoli, holdem, blackjack, mahjong, shed, solitaire, nerts, dutch, chess, checkers, hangman];
 export const getGame = (id) => GAMES.find((g) => g.id === id);
 // Sections for the game menu on the TV. A new game not listed here still shows up, under "More games".
 export const SECTIONS = [
   ['🎉', 'Party & guessing', ['question-night', 'fib', 'pair', 'likely', 'telephone', 'trivia', 'hangman']],
   ['🧩', 'Puzzles & action', ['puzzle', 'hunt', 'derby']],
   ['🎲', 'Dice & tiles', ['farkle', 'yacht', 'mahjong']],
+  ['♟️', 'Board games (2 players)', ['chess', 'checkers']],
   ['🃏', 'Cards', ['crowns', 'lastcard', 'crazy8', 'casino', 'tripoli', 'holdem', 'blackjack', 'shed', 'solitaire', 'nerts', 'dutch']],
 ];
 export function gameSections() {
