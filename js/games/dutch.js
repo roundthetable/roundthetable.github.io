@@ -7,6 +7,7 @@ import { esc, act, who } from '../util.js';
 // The host owns the middle and decides who got there first (same pattern as Nerts).
 
 const COLORS = ['Red', 'Blue', 'Green', 'Yellow'];
+const nm = (c) => `${COLORS[c >= 0 ? Math.floor(c / 10) : 0]} ${(c % 10) + 1}`;
 const color = (c) => Math.floor(c / 10);
 const val = (c) => (c % 10) + 1;
 const boy = (c) => color(c) < 2; // red & blue = boy cards, green & yellow = girl cards
@@ -87,8 +88,8 @@ function sync(s, me, send) {
   const acc = s.acc[me] || {}, rej = s.rej[me] || {};
   let changed = false;
   for (const k of Object.keys(L.pending)) {
-    if (acc[k]) { remove(L.pending[k]); delete L.pending[k]; changed = true; }
-    else if (rej[k] && rej[k] !== L.rejSeen[k]) { L.rejSeen[k] = rej[k]; L.bad = L.pending[k]; delete L.pending[k]; changed = true; }
+    if (acc[k]) { L.msg = `✅ ${nm(L.pending[k])} went to the middle (+1 point)`; remove(L.pending[k]); delete L.pending[k]; changed = true; }
+    else if (rej[k] && rej[k] !== L.rejSeen[k]) { L.rejSeen[k] = rej[k]; L.bad = L.pending[k]; L.msg = `😬 Too slow! Someone else played on that pile first.`; delete L.pending[k]; changed = true; }
   }
   if (changed) { refill(); save(); }
   report(send);
@@ -110,8 +111,8 @@ export default {
   id: 'dutch',
   name: 'Dutch Dash',
   emoji: '🌷',
-  blurb: 'A Dutch Blitz-style race: everyone plays their own deck at once, building shared color piles 1 to 10 in the middle. First to empty their Blitz pile ends the round!',
-  minPlayers: 2,
+  blurb: 'A Dutch Blitz-style race: everyone plays their own deck at once, building shared color piles 1 to 10 in the middle. First to empty their Blitz pile ends the round! Start it by yourself to practice.',
+  minPlayers: 1,
   noReactions: (s) => s.phase === 'playing',
   howTo: (st) => howToHtml(st),
   setup: [
@@ -166,11 +167,12 @@ export default {
     L.bad = null;
     const src = d.g;
     if (src === 'flip') {
-      if (L.stock.length) { for (let i = 0; i < (L.draw || 3) && L.stock.length; i++) L.waste.push(L.stock.shift()); }
+      if (L.stock.length) { for (let i = 0; i < (L.draw || 3) && L.stock.length; i++) L.waste.push(L.stock.shift()); L.msg = 'You flipped your Wood pile. Only the top flipped card can be played.'; }
       else if (L.waste.length) {
         // Start the Wood pile over, moving one card to the bottom so a stuck order changes.
         L.stock = L.waste; L.waste = [];
         if (L.stock.length > 1) L.stock.push(L.stock.shift());
+        L.msg = 'Wood pile started over.';
       }
       save();
       return;
@@ -183,6 +185,7 @@ export default {
     if (c === undefined || pend.includes(c)) return;
     // 1) the shared middle
     if (centerTakes(L.center, c)) {
+      L.msg = `${nm(c)} → the middle…`;
       L.pending[key(c)] = c;
       send({ type: 'play', c });
       save();
@@ -190,9 +193,15 @@ export default {
     }
     // 2) one of my Post piles (counting down, boy/girl alternating)
     const target = [0, 1, 2].find((q) => q !== from && !pend.includes(top(L.posts[q])) && stacks(c, top(L.posts[q])));
-    if (target === undefined) { L.bad = c; return; }
+    if (target === undefined) {
+      L.bad = c;
+      L.msg = val(c) === 10 || !L.center.length ? `${nm(c)} doesn't fit anywhere yet. Try another card or flip the Wood pile.` : `${nm(c)} doesn't fit anywhere yet. The middle needs a ${COLORS[color(c)]} ${val(c) - 1} first, or a Post with a ${boy(c) ? 'girl' : 'boy'} ${val(c) + 1}.`;
+      return;
+    }
+    const onto = top(L.posts[target]);
     remove(c);
     L.posts[target].push(c);
+    L.msg = `${nm(c)} → onto your ${nm(onto)} (Posts count down, 👦/👧 switching)`;
     refill();
     save();
     report(send);
@@ -201,7 +210,7 @@ export default {
   view(v) {
     const { s, me, control, player } = v;
     norm(s);
-    const face = (c, attrs = '', extra = '', style = '') => `<button class="pc up db db${color(c)}${extra}" ${attrs} style="${style}" title="${COLORS[color(c)]} ${val(c)}"><span class="cr">${val(c)}</span><span class="dbn">${val(c)}</span><span class="cs">${boy(c) ? '👦' : '👧'}</span></button>`;
+    const face = (c, attrs = '', extra = '', style = '') => `<button class="pc up db db${color(c)}${extra}" ${attrs} style="${style}" title="${COLORS[color(c)]} ${val(c)}"><span class="cr">${val(c)}</span><span class="dbn">${val(c)}</span><span class="dbg">${boy(c) ? '👦' : '👧'}</span></button>`;
     const center = (big) => `<div class="nz-center ${big ? 'big' : ''}">${s.center.length ? s.center.map((p) => {
       const c = p.k * 10 + p.v - 1;
       return `<div class="nz-pile ${p.by === me ? 'mine' : ''}" title="${esc(player(p.by)?.name || '')}">${face(c, 'tabindex="-1"')}<span class="nz-by">${esc(player(p.by)?.avatar || '')}</span></div>`;
@@ -240,7 +249,9 @@ export default {
     Lx.center = s.center;
     sync(s, me, v.send);
     const pend = new Set(Object.values(Lx.pending));
-    const fx = (c) => (pend.has(c) ? ' pending' : '') + (Lx.bad === c ? ' nope' : '');
+    const fits = (c, from) => c !== undefined && !pend.has(c) && (centerTakes(s.center, c) || [0, 1, 2].some((q) => q !== from && stacks(c, top(Lx.posts[q]))));
+    const playable = new Set([[top(Lx.blitz), -1], [top(Lx.waste), -1], ...Lx.posts.map((p, q) => [top(p), q])].filter(([c, f]) => fits(c, f)).map(([c]) => c));
+    const fx = (c) => (pend.has(c) ? ' pending' : '') + (Lx.bad === c ? ' nope' : '') + (playable.has(c) ? ' hint' : '');
 
     const bTop = top(Lx.blitz);
     const blitzPile = `<div class="sslot nz-nerts"><div class="nz-label">BLITZ <b>${Lx.blitz.length}</b></div>${bTop !== undefined ? face(bTop, 'data-g="blitz"', fx(bTop)) : '<div class="pc empty">🌷</div>'}</div>`;
@@ -253,7 +264,9 @@ export default {
     const deck = `<div class="sslot"><div class="nz-label">WOOD</div><button class="pc ${Lx.stock.length ? 'back' : 'empty'}" data-g="flip">${Lx.stock.length ? `<span class="cnt">${Lx.stock.length}</span>` : '↻'}</button></div>
       <div class="sslot"><div class="nz-label">&nbsp;</div>${wTop !== undefined ? face(wTop, 'data-g="waste"', fx(wTop)) : '<div class="pc empty"></div>'}</div>`;
 
+    const tip = Lx.msg ? esc(Lx.msg) : playable.size ? 'Glowing cards can be played. Tap one!' : 'Nothing fits right now. Tap the Wood pile to flip more cards.';
     return `<div class="roundinfo">${goal} · tap a card to play it</div>
+      <p class="db-tip">${tip}</p>
       <div class="nz-mid"><div class="nz-label center">The Dutch piles (everyone's)</div>${center(false)}</div>
       <div class="sol nz-me">
         <div class="sol-top nz-row">${blitzPile}<div></div>${posts}</div>

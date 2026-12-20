@@ -492,15 +492,19 @@ body.tv .tvcol .foot { margin-top: 1.5vh; }
 body.tv .tvcol .scores li { padding: .5vh 0; }
 body.tv #tvc3 .plist li { padding: .6vh 0; }
 
-/* Dutch Dash cards: solid color, big number, boy/girl mark */
-.pc.up.db { text-align: center; border: 2px solid #fff; }
+/* Dutch Dash cards: solid color, big number in the middle, boy/girl mark under it.
+   The big number sits in normal flow (flexbox), so it shows even where absolute positioning acts up. */
+.pc.up.db { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; border: 2px solid #fff; overflow: hidden; }
 .pc.up.db0 { background: #d63a3a; color: #fff; }
 .pc.up.db1 { background: #2f6fd6; color: #fff; }
 .pc.up.db2 { background: #2e9a4b; color: #fff; }
 .pc.up.db3 { background: #f2c230; color: #3a2a00; }
-.pc.db .cr { font-size: .85em; }
-.pc.db .dbn { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.9em; font-weight: 900; line-height: 1; }
-.pc.db .cs { font-size: .9em; }
+.pc.db .cr { font-size: .85em; color: inherit; }
+.pc.db .dbn { display: block; font-size: 1.9em; font-weight: 900; line-height: 1; color: inherit; text-shadow: 0 1px 2px #0006; }
+.pc.up.db3 .dbn { text-shadow: none; }
+.pc.db .dbg { display: block; font-size: .8em; line-height: 1.1; }
+.pc.up.db.hint { outline: .2em solid #ffd54a; outline-offset: 1px; box-shadow: 0 0 .8em #ffd54a; }
+.db-tip { text-align: center; min-height: 2.6em; margin: 4px 8px; padding: 6px 10px; border-radius: 10px; background: #0003; font-weight: 600; }
 
 /* 2-player board games (Chess, Checkers) */
 .duel-vs { display: flex; justify-content: center; align-items: center; gap: .6em; flex-wrap: wrap; margin: 6px 0; }
