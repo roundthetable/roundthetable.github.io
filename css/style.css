@@ -534,3 +534,5 @@ button.big .cz { font-size: 2em; }
 .floaty.nudge b { display: block; background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 2px 8px; margin: 2px 0; font-size: .95rem; white-space: nowrap; }
 html.tv .floaty.nudge span { font-size: 6.5rem; } html.tv .floaty.nudge b { font-size: 1.6rem; }
 @keyframes wobble { 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+/* "Pick songs" button for the My songs music station (a label wrapping a hidden file picker) */
+.musicpick { display: inline-flex; align-items: center; cursor: pointer; border-radius: 12px; padding: .7em 1.1em; min-height: 48px; background: var(--accent); color: var(--accent-ink); font-weight: 700; margin: 6px 6px 6px 0; }
