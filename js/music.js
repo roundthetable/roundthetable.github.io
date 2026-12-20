@@ -2,9 +2,27 @@
 // It plays on the shared TV screen by default; phones stay quiet unless someone turns it on with the 🎵 button.
 // Choices are remembered per device, like the 🎨 colors.
 const KEY = 'rtt-music';
-const STATIONS = [['carols', '🎄', 'Christmas carols'], ['cozy', '☕', 'Cozy'], ['party', '🎉', 'Party']];
+const STATIONS = [['carols', '🎄', 'Christmas carols'], ['cozy', '☕', 'Cozy'], ['party', '🎉', 'Party'], ['songs', '🎶', 'Real songs'], ['mine', '💾', 'My songs']];
+// Real recorded songs that live in the site's music folder. Free to use with credit: music by Tanner Helland,
+// Creative Commons Attribution 4.0 (github.com/tannerhelland/free-music). g evens out how loud each one is.
+const FREE = [
+  { f: 'clowns.mp3', name: 'Clowns', g: 0.44 },
+  { f: 'honky-tonk.mp3', name: 'Honky-Tonk Villain', g: 0.87 },
+  { f: 'daybreak.mp3', name: 'Daybreak', g: 0.46 },
+  { f: 'wild-waters.mp3', name: 'Wild Waters', g: 2.02 },
+  { f: 'familiar-roads.mp3', name: 'Familiar Roads', g: 0.8 },
+  { f: 'crossroads.mp3', name: 'Crossroads', g: 0.6 },
+  { f: 'from-here.mp3', name: 'From Here', g: 0.81 },
+  { f: 'syntheticity.mp3', name: 'Syntheticity', g: 0.79 },
+  { f: 'lost-islands.mp3', name: 'Lost Islands', g: 2.79 },
+  { f: 'carol-of-the-bells.mp3', name: 'Carol of the Bells', g: 1.26 },
+];
+const isFile = (st) => st === 'songs' || st === 'mine';
+let player = null, trackGain = null, active = false, lastUrl = '', fails = 0;
+let mine = []; // "My songs": music files picked on this device, kept in this browser only (never uploaded)
 const VOLS = [['low', 'Low', 0.18], ['med', 'Medium', 0.32], ['high', 'High', 0.5]];
 let pref = load();
+if (!STATIONS.some((s) => s[0] === pref.station)) pref.station = 'carols';
 let open = false;
 let where = { inRoom: false, inGame: false, tv: false };
 let ac = null, master = null, bus = null, noiseBuf = null, timer = null;
@@ -132,6 +150,21 @@ function noise(t, { vol = 0.05, freq = 8000, q = 1, len = 0.06 } = {}) {
 // ---------------- playing ----------------
 function nextSong() {
   const st = pref.station;
+  if (isFile(st)) {
+    const list = st === 'songs' ? FREE : mine;
+    if (!list.length) { song = { station: st, file: true, idx: -1 }; nowPlaying = ''; if (player) player.pause(); window.dispatchEvent(new Event('rtt-music')); return; }
+    let i; do { i = Math.floor(Math.random() * list.length); } while (list.length > 1 && i === song?.idx && song?.station === st);
+    const tr = list[i];
+    if (!filePlayer()) return;
+    if (lastUrl) { URL.revokeObjectURL(lastUrl); lastUrl = ''; }
+    player.src = st === 'songs' ? 'music/' + tr.f : (lastUrl = URL.createObjectURL(tr.blob));
+    trackGain.gain.value = tr.g || 1;
+    song = { station: st, file: true, idx: i };
+    nowPlaying = tr.name;
+    if (active) player.play().catch(() => {});
+    window.dispatchEvent(new Event('rtt-music'));
+    return;
+  }
   if (st === 'carols') {
     let i; do { i = Math.floor(Math.random() * CAROLS.length); } while (CAROLS.length > 1 && i === songIdx);
     songIdx = i; song = prepCarol(CAROLS[i]);
@@ -143,7 +176,7 @@ function nextSong() {
 
 // Walk through the song beat by beat, scheduling sounds a little ahead of time so it never stutters.
 function schedule() {
-  if (!ac || !song) return;
+  if (!ac || !song || song.file) return;
   // If this device fell behind (busy or slow screen), skip the missed notes instead of trying to catch up.
   if (nextT < ac.currentTime - 0.3) nextT = ac.currentTime + 0.05;
   let guard = 0;
@@ -196,20 +229,42 @@ function level() {
   const v = (VOLS.find((x) => x[0] === pref.vol) || VOLS[1])[2];
   return where.inGame && pref.duck ? v * 0.55 : v;
 }
+// Real songs play through an <audio> player hooked into the same volume control as the tunes.
+function filePlayer() {
+  if (player) return true;
+  if (!setup()) return false;
+  player = new Audio();
+  player.preload = 'auto';
+  trackGain = ac.createGain();
+  try { ac.createMediaElementSource(player).connect(trackGain); trackGain.connect(master); } catch (e) { console.warn('music player', e); }
+  player.addEventListener('ended', () => nextSong());
+  player.addEventListener('playing', () => { fails = 0; });
+  player.addEventListener('error', () => { if (active && isFile(pref.station) && ++fails < 4) setTimeout(nextSong, 600); });
+  return true;
+}
 function start() {
   if (!setup()) return;
   if (ac.state === 'suspended') ac.resume().catch(() => {});
-  if (!song || song.station !== pref.station) nextSong();
-  if (!timer) { nextT = ac.currentTime + 0.1; timer = setInterval(schedule, 60); }
+  active = true;
+  if (isFile(pref.station)) {
+    if (timer) { clearInterval(timer); timer = null; }
+    if (!song || song.station !== pref.station) nextSong();
+    else if (player && player.src && player.paused) player.play().catch(() => {});
+  } else {
+    if (player && !player.paused) player.pause();
+    if (!song || song.station !== pref.station) nextSong();
+    if (!timer) { nextT = ac.currentTime + 0.1; timer = setInterval(schedule, 60); }
+  }
   master.gain.cancelScheduledValues(ac.currentTime);
-  master.gain.setTargetAtTime(level(), ac.currentTime, 0.4);
+  master.gain.setTargetAtTime(level() * (isFile(pref.station) ? 1.8 : 1), ac.currentTime, 0.4);
 }
 function stop() {
-  if (!ac || !timer) return;
+  if (!ac || !active) return;
+  active = false;
   master.gain.cancelScheduledValues(ac.currentTime);
   master.gain.setTargetAtTime(0, ac.currentTime, 0.25);
   const t = timer; timer = null;
-  setTimeout(() => { clearInterval(t); if (!timer && ac.state === 'running') ac.suspend().catch(() => {}); }, 900);
+  setTimeout(() => { if (active) return; clearInterval(t); if (player) player.pause(); if (ac.state === 'running') ac.suspend().catch(() => {}); }, 900);
 }
 function sync() { if (wanted() && document.visibilityState === 'visible') start(); else stop(); }
 
@@ -220,7 +275,7 @@ export function musicWhere(w) {
   if (changed) sync();
 }
 // Browsers only allow sound after someone taps or clicks, so the app calls this on every tap.
-export function musicTap() { if (wanted() && (!ac || ac.state !== 'running' || !timer)) start(); }
+export function musicTap() { if (wanted() && (!ac || ac.state !== 'running' || !active)) start(); }
 document.addEventListener('visibilitychange', sync);
 
 export const musicButton = () => where.inRoom ? `<button class="lookbtn" data-music="open" aria-label="Music">${wanted() ? '🎵' : '🔇'}</button>` : '';
@@ -238,6 +293,11 @@ export function musicPanel() {
     ${on && nowPlaying ? `<p class="center">Now playing: <b>${nowPlaying}</b> <button class="small ghost" data-music="skip">⏭ Next song</button></p>` : ''}
     <h3>Station</h3>
     <div class="lookopts">${STATIONS.map(([id, icon, label]) => `<button class="lookopt ${pref.station === id ? 'sel' : ''}" data-music="station" data-v="${id}"><span>${icon}</span>${label}</button>`).join('')}</div>
+    ${pref.station === 'songs' ? '<p class="muted">🎶 Real songs: music by Tanner Helland, free under a Creative Commons Attribution license (github.com/tannerhelland/free-music).</p>' : ''}
+    ${pref.station === 'mine' ? `<div class="card" style="margin-top:8px"><p>💾 <b>My songs</b> plays music files from <b>this device</b> (your laptop or tablet). They stay on this device and are never uploaded.</p>
+      <p>${mine.length ? `<b>${mine.length}</b> song${mine.length === 1 ? '' : 's'} picked.` : 'No songs picked yet.'}</p>
+      <label class="btn primary musicpick">➕ Pick songs…<input id="music-files" type="file" accept="audio/*" multiple hidden></label>
+      ${mine.length ? '<button class="small ghost" data-music="clearmine" data-confirm="Tap again to remove your songs from this device">Remove my songs</button>' : ''}</div>` : ''}
     <h3>Volume</h3>
     <div class="lookopts">${VOLS.map(([id, label]) => `<button class="lookopt ${pref.vol === id ? 'sel' : ''}" data-music="vol" data-v="${id}">${label}</button>`).join('')}</div>
     <div class="lookopts" style="margin-top:8px"><button class="lookopt ${pref.duck ? 'sel' : ''}" data-music="duck">${pref.duck ? '✅' : '⬜'} Quieter during games</button></div>
@@ -254,8 +314,39 @@ export function handleMusic(btn) {
   else if (k === 'close') open = false;
   else if (k === 'on') { pref.on = btn.dataset.v === '1'; save(); sync(); }
   else if (k === 'station') { pref.station = btn.dataset.v; save(); if (wanted()) { nextSong(); start(); } }
-  else if (k === 'vol') { pref.vol = btn.dataset.v; save(); if (timer) start(); }
-  else if (k === 'duck') { pref.duck = !pref.duck; save(); if (timer) start(); }
+  else if (k === 'vol') { pref.vol = btn.dataset.v; save(); if (active) start(); }
+  else if (k === 'duck') { pref.duck = !pref.duck; save(); if (active) start(); }
+  else if (k === 'clearmine') { mine = []; idb('clear'); if (pref.station === 'mine') nextSong(); }
   else if (k === 'skip') { nextSong(); }
   return true;
 }
+
+// ---------------- "My songs": files picked on this device, saved in this browser (IndexedDB) ----------------
+function idb(op, items) {
+  return new Promise((res) => {
+    try {
+      const rq = indexedDB.open('rtt-music', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('songs', { autoIncrement: true });
+      rq.onerror = () => res([]);
+      rq.onsuccess = () => {
+        const db = rq.result, tx = db.transaction('songs', op === 'all' ? 'readonly' : 'readwrite'), os = tx.objectStore('songs');
+        if (op === 'all') { const g = os.getAll(); g.onsuccess = () => res(g.result || []); g.onerror = () => res([]); return; }
+        if (op === 'clear') os.clear();
+        if (op === 'add') items.forEach((x) => os.add(x));
+        tx.oncomplete = () => res(true); tx.onerror = () => res(false);
+      };
+    } catch { res([]); }
+  });
+}
+idb('all').then((list) => { if (Array.isArray(list) && list.length) { mine = list; window.dispatchEvent(new Event('rtt-music')); } });
+document.addEventListener('change', (e) => {
+  if (e.target?.id !== 'music-files') return;
+  const files = [...e.target.files].filter((f) => f.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(f.name));
+  if (!files.length) return;
+  const items = files.map((f) => ({ name: f.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' '), blob: f }));
+  mine = [...mine, ...items];
+  idb('add', items);
+  pref.station = 'mine'; pref.on = true; save();
+  start(); nextSong();
+  window.dispatchEvent(new Event('rtt-music'));
+});
