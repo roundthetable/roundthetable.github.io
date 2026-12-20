@@ -23,6 +23,7 @@ export const lookButton = () => `<button class="lookbtn" data-look="open" aria-l
 export function lookPanel() {
   if (!open) return '';
   return `<div class="lookwrap"><div class="card lookpanel">
+    <button class="small ghost lookx" data-look="close" aria-label="Close">✕ Close</button>
     <h3>Color profile</h3>
     <div class="lookopts">${THEMES.map(([id, icon, label]) => `<button class="lookopt t-${id} ${look.theme === id ? 'sel' : ''}" data-look="theme" data-v="${id}"><span>${icon}</span>${label}</button>`).join('')}</div>
     <h3>Text size</h3>

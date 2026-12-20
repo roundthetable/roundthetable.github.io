@@ -229,6 +229,7 @@ export function musicPanel() {
   if (!open) return '';
   const on = wanted();
   return `<div class="lookwrap"><div class="card lookpanel">
+    <button class="small ghost lookx" data-music="close" aria-label="Close">✕ Close</button>
     <h3>Music</h3>
     <div class="lookopts">
       <button class="lookopt ${on ? 'sel' : ''}" data-music="on" data-v="1"><span>🎵</span>On</button>

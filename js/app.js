@@ -366,6 +366,9 @@ function render() {
   if (screen === 'room') maybeQR();
   if (screen === 'room' && room?.game) { const g = getGame(room.game.id); if (g && g.after) { try { g.after($app, gctx()); } catch (e) { console.error(e); } } }
   fitTv();
+  // a pop-up (music or colors) just opened: put the remote's highlight on its first button (✕ Close)
+  const pop = document.querySelector('.lookwrap');
+  if (pop && !pop.contains(document.activeElement)) pop.querySelector('button')?.focus();
 }
 
 // On the TV, nobody can scroll with a remote: if the lobby is taller than the screen, shrink it just enough to fit.
