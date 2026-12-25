@@ -16,6 +16,7 @@ const setup = [
   { key: 'pieces', label: 'Pieces', default: '24', options: [['12', '12 (easy)'], ['24', '24'], ['48', '48'], ['100', '100 (hard)']] },
   { key: 'shape', label: 'Piece shape', default: 'jigsaw', options: [['jigsaw', 'Jigsaw'], ['rect', 'Rectangles'], ['square', 'Squares']] },
   { key: 'motion', label: 'Drone flights', default: 'move', options: [['move', 'Pieces keep playing (video)'], ['still', 'Still picture']] },
+  { key: 'rotate', label: 'Rotate pieces', default: 'off', options: [['off', 'Off'], ['on', 'On (harder): tap a piece to turn it']] },
 ];
 
 // Load the puzzle site's list and add each puzzle to the Picture choices.
@@ -54,7 +55,7 @@ export default {
   setup,
 
   init(ctx, st) {
-    const s = { pieces: +st.pieces || 24, shape: st.shape || 'jigsaw', motion: st.motion || 'move', prog: {}, fin: {}, key: Math.random().toString(36).slice(2, 8) };
+    const s = { pieces: +st.pieces || 24, shape: st.shape || 'jigsaw', motion: st.motion || 'move', rotate: st.rotate === 'on', prog: {}, fin: {}, key: Math.random().toString(36).slice(2, 8) };
     let pic = st.pic || 'random';
     if (pic === 'random' && GALLERY.length) pic = 'g:' + GALLERY[Math.floor(Math.random() * GALLERY.length)].id;
     const g = typeof pic === 'string' && pic.startsWith('g:') ? GALLERY.find((p) => 'g:' + p.id === pic) : null;
@@ -130,7 +131,7 @@ export default {
     if (!me) {
       return `<h2 class="center">🧩 ${title}</h2>` +
         (counting ? `<div class="pz-count">Get ready… <b data-deadline="${s.t0}"></b></div>` : '') +
-        `<div class="pz-tvgrid"><div class="pz-tvpic">${picture()}</div>${race(`Race · ${s.pieces} pieces`) || '<div class="card"><p class="muted">Pieces are being shuffled…</p></div>'}</div>` +
+        `<div class="pz-tvgrid"><div class="pz-tvpic">${picture()}</div>${race(`Race · ${s.pieces} pieces${s.rotate ? ' · rotating' : ''}`) || '<div class="card"><p class="muted">Pieces are being shuffled…</p></div>'}</div>` +
         (control ? `<button class="small ghost" data-confirm ${act('end')}>End the race</button>` : '');
     }
 
@@ -165,7 +166,7 @@ export default {
     else { url = g.extra?.pzimg; if (typeof url !== 'string' || !url.startsWith('data:image/')) return; }
     if (B) B.destroy();
     const offset = g.now - Date.now();
-    B = new Board(wrap, root.querySelector('.pz-stat'), { key: s.key, url, video, pieces: s.pieces, shape: s.shape, startAt: s.t0 - offset, already: s.fin[g.me] !== undefined,
+    B = new Board(wrap, root.querySelector('.pz-stat'), { key: s.key, url, video, pieces: s.pieces, shape: s.shape, rotate: !!s.rotate, startAt: s.t0 - offset, already: s.fin[g.me] !== undefined,
       onProg: throttle((n, of) => g.send({ type: 'prog', key: s.key, n, of }), 700),
       onDone: (of) => g.send({ type: 'done', key: s.key, of }) });
     B.confirmed = s.fin[g.me] !== undefined;
@@ -218,6 +219,9 @@ const TAB = [[0, 0], [0.3, 0], [0.45, 0.05], [0.4, 0.1], [0.3, 0.2], [0.4, 0.26]
 const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 let B = null;
 let hctx = null;
+const SPIN = 170, WIG = 520;
+const CALM = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+const turned = (x, y, rot) => { for (let i = 0; i < rot; i++) [x, y] = [-y, x]; return [x, y]; };
 
 function edge(ax, ay, bx, by, straight, S) {
   if (straight) return [[ax, ay], [ax, ay], [bx, by], [bx, by]];
@@ -231,7 +235,7 @@ class Board {
   constructor(wrap, statEl, o) {
     this.wrap = wrap; this.statEl = statEl; this.o = o; this.key = o.key;
     this.hint = true; this.dirty = true; this.view = { s: 1, x: 0, y: 0 }; this.ptrs = new Map(); this.drag = null; this.pan = null; this.pinch = null;
-    this.done = false; this.alive = true; this.g = null; this.lastSent = -1;
+    this.hover = null; this.wrongTips = 0; this.done = false; this.alive = true; this.g = null; this.lastSent = -1;
     wrap.innerHTML = '';
     const cv = (this.cv = document.createElement('canvas'));
     cv.className = 'pz-board';
@@ -247,8 +251,18 @@ class Board {
     this.retry = setInterval(() => { if (this.done && !this.confirmed && this.g && Date.now() - (this.sentAt || 0) > 2500) { this.sentAt = Date.now(); this.o.onDone(this.g.pieces.length); } }, 1000);
     this.resize();
   }
-  destroy() { this.alive = false; cancelAnimationFrame(this.raf); clearInterval(this.retry); this.ro.disconnect(); if (this.v) { this.v.pause(); this.v.remove(); } }
+  destroy() { this.alive = false; cancelAnimationFrame(this.raf); clearInterval(this.retry); this.ro.disconnect(); clearTimeout(this.tipT); window.removeEventListener('keydown', this.onKey); if (this.v) { this.v.pause(); this.v.remove(); } }
   status(t) { if (this.statEl && this.statEl.textContent !== t) this.statEl.textContent = t; }
+
+  tip(t, ms = 3500) {
+    if (!this.tipEl) {
+      this.tipEl = document.createElement('div'); this.tipEl.className = 'pz-tip'; this.tipEl.setAttribute('role', 'status');
+      this.tipEl.style.cssText = 'position:absolute;top:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);padding:8px 16px;border-radius:999px;background:rgba(40,32,62,.95);color:#f6f1ff;font-weight:700;text-align:center;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.4)';
+      this.wrap.append(this.tipEl);
+    }
+    clearTimeout(this.tipT); this.tipEl.textContent = t; this.tipEl.hidden = false;
+    this.tipT = setTimeout(() => { this.tipEl.hidden = true; }, ms);
+  }
 
   load() {
     const o = this.o;
@@ -269,9 +283,14 @@ class Board {
   build(el, w, h) {
     if (!this.alive) return;
     const o = this.o, shape = o.shape;
-    const a = w / h, n = o.pieces, rows = Math.max(2, Math.round(Math.sqrt(n / a))), cols = Math.max(2, Math.round(n / rows));
+    const a = w / h, n = o.pieces;
+    let rows = Math.max(2, Math.round(Math.sqrt(n / a))), cols = Math.max(2, Math.round(n / rows));
+    if (o.rotate) { // square cells, so a piece's outline never gives away which way is up
+      let best = Infinity;
+      for (let r = 2; r <= 24; r++) for (let c = 2; c <= 24; c++) { const e = Math.abs(Math.log((c * r) / n)) + 1.5 * Math.abs(Math.log((a * r) / c)); if (e < best) { best = e; rows = r; cols = c; } }
+    }
     const crop = { x: 0, y: 0, w, h };
-    if (shape === 'square') { const ca = cols / rows; if (w / h > ca) { crop.w = h * ca; crop.x = (w - crop.w) / 2; } else { crop.h = w / ca; crop.y = (h - crop.h) / 2; } }
+    if (shape === 'square' || o.rotate) { const ca = cols / rows; if (w / h > ca) { crop.w = h * ca; crop.x = (w - crop.w) / 2; } else { crop.h = w / ca; crop.y = (h - crop.h) / 2; } }
     const PW = 1200, PH = (PW * crop.h) / crop.w, cw = PW / cols, ch = PH / rows, S = Math.min(cw, ch), pad = shape === 'jigsaw' ? S * 0.32 : 0;
     const k = Math.min(crop.w, this.v ? 1400 : 2000) / PW;
     const fc = document.createElement('canvas'); fc.width = Math.ceil((PW + 2 * pad) * k); fc.height = Math.ceil((PH + 2 * pad) * k);
@@ -302,12 +321,13 @@ class Board {
     };
     for (let i = 0; i < 14 && slotsFor(tw, th).length < cols * rows * 0.9; i++) { tw *= 1.07; th *= 1.07; }
     const ox = (tw - PW) / 2, oy = (th - PH) / 2, pieces = [];
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const p = { r, c, path: piecePath(r, c), hx: ox + c * cw, hy: oy + r * ch, x: 0, y: 0, locked: false }; p.g = { pieces: [p], locked: false }; pieces.push(p); }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const p = { r, c, path: piecePath(r, c), hx: ox + c * cw, hy: oy + r * ch, x: 0, y: 0, locked: false }; p.g = { pieces: [p], locked: false, rot: o.rotate && !o.already ? Math.floor(Math.random() * 4) : 0 }; pieces.push(p); }
     this.g = { cols, rows, cw, ch, S, pad, k, fc, paint, PW, PH, ox, oy, tw, th, pieces, slots: slotsFor(tw, th), order: pieces.slice(), locked: new Path2D(), lockedN: 0, flashes: [], noAdd: false };
     paint();
     if (this.o.already) { for (const p of pieces) { p.x = p.hx; p.y = p.hy; } this.lock({ pieces, locked: false }, true); }
     else this.scatter();
     this.fit();
+    if (o.rotate && !o.already) this.tip(matchMedia('(pointer: coarse)').matches ? 'Tap a piece to turn it' : 'Click a piece to turn it, or press R', Math.max(0, o.startAt - Date.now()) + 4000);
     this.o.onProg(this.g.lockedN, pieces.length);
   }
 
@@ -335,7 +355,15 @@ class Board {
     const g = this.g, now = Date.now();
     const counting = now < this.o.startAt;
     if (g && this.v && this.v.readyState >= 2) { if (this.v.paused) this.v.play().catch(() => {}); g.paint(); this.dirty = true; }
-    if (g && g.flashes.length) { g.flashes = g.flashes.filter((f) => now - f.t < 500); this.dirty = true; }
+    if (g && this.o.rotate && !this.done) {
+      const t = performance.now();
+      for (const p of g.pieces) {
+        const gr = p.g; if (p.locked || gr.pieces[0] !== p) continue;
+        if (gr.spin) { this.dirty = true; if (t - gr.spin.t >= SPIN) { gr.spin = null; if (!this.drag || this.drag.g !== gr) this.drop(gr); } }
+        if (gr.wig) { this.dirty = true; if (t - gr.wig >= WIG) gr.wig = 0; }
+      }
+    }
+    if (g && g.flashes.length) { g.flashes = g.flashes.filter((f) => performance.now() - f.t < 500); this.dirty = true; }
     if (g) {
       if (counting) { this.status(`Starting in ${Math.ceil((this.o.startAt - now) / 1000)}…`); this.dirty = true; }
       else if (this.done) this.status(`✅ Solved in ${fmt((this.doneAt || now) - this.o.startAt)}`);
@@ -369,40 +397,79 @@ class Board {
     const dg = this.drag ? this.drag.g : null;
     for (const p of g.order) if (p.g !== dg) this.piece(C, p, lw);
     if (dg) {
-      for (const p of dg.pieces) { C.save(); C.translate(p.x, p.y); C.shadowColor = 'rgba(0,0,0,.55)'; C.shadowBlur = 22 * px * V.s; C.shadowOffsetY = 10 * px * V.s; C.fillStyle = '#000'; C.fill(p.path); C.restore(); }
+      for (const p of dg.pieces) { C.save(); this.place(C, p); C.shadowColor = 'rgba(0,0,0,.55)'; C.shadowBlur = 22 * px * V.s; C.shadowOffsetY = 10 * px * V.s; C.fillStyle = '#000'; C.fill(p.path); C.restore(); }
       for (const p of dg.pieces) this.piece(C, p, lw);
     }
     const now = performance.now();
-    for (const f of g.flashes) { const a = 1 - (now - f.t) / 500; if (a <= 0) continue; C.globalAlpha = a; C.strokeStyle = '#ff7a59'; C.lineWidth = 4 * lw; for (const p of f.ps) { C.save(); C.translate(p.x, p.y); C.stroke(p.path); C.restore(); } C.globalAlpha = 1; }
+    for (const f of g.flashes) { const a = 1 - (now - f.t) / 500; if (a <= 0) continue; C.globalAlpha = a; C.strokeStyle = f.c || '#ff7a59'; C.lineWidth = 4 * lw; for (const p of f.ps) { C.save(); this.place(C, p); C.stroke(p.path); C.restore(); } C.globalAlpha = 1; }
   }
-  img(C, p) { const g = this.g, P = g.pad, k = g.k; C.save(); C.translate(p.x, p.y); C.clip(p.path); C.drawImage(g.fc, p.c * g.cw * k, p.r * g.ch * k, (g.cw + 2 * P) * k, (g.ch + 2 * P) * k, -P, -P, g.cw + 2 * P, g.ch + 2 * P); C.restore(); }
-  piece(C, p, lw) { this.img(C, p); C.save(); C.translate(p.x, p.y); C.lineWidth = 1.5 * lw; C.strokeStyle = 'rgba(0,0,0,.55)'; C.stroke(p.path); C.translate(-0.9 * lw, -0.9 * lw); C.strokeStyle = 'rgba(255,255,255,.3)'; C.stroke(p.path); C.restore(); }
+  img(C, p) { const g = this.g, P = g.pad, k = g.k; C.save(); this.place(C, p); C.clip(p.path); C.drawImage(g.fc, p.c * g.cw * k, p.r * g.ch * k, (g.cw + 2 * P) * k, (g.ch + 2 * P) * k, -P, -P, g.cw + 2 * P, g.ch + 2 * P); C.restore(); }
+  piece(C, p, lw) { this.img(C, p); C.save(); this.place(C, p); C.lineWidth = 1.5 * lw; C.strokeStyle = 'rgba(0,0,0,.55)'; C.stroke(p.path); C.restore(); C.save(); C.translate(-0.9 * lw, -0.9 * lw); this.place(C, p); C.lineWidth = 1.5 * lw; C.strokeStyle = 'rgba(255,255,255,.3)'; C.stroke(p.path); C.restore(); }
+
+  // Rotate mode: a group shares one quarter-turn count. p.x, p.y stay the corner of the unturned cell; pieces turn about their centers.
+  place(C, p) {
+    const g = p.g, G = this.g;
+    if (!this.o.rotate || p.locked) { C.translate(p.x, p.y); return; }
+    const now = performance.now(), calm = CALM && CALM.matches;
+    if (g.spin && !calm) { const t = Math.min(1, (now - g.spin.t) / SPIN); C.translate(g.spin.x, g.spin.y); C.rotate(((-g.spin.d * Math.PI) / 2) * (1 - t) * (1 - t)); C.translate(-g.spin.x, -g.spin.y); }
+    if (g.wig && !calm) { const t = (now - g.wig) / WIG; if (t < 1) { const m = this.mid(g); C.translate(m.x, m.y); C.rotate(Math.sin(t * Math.PI * 6) * 0.13 * (1 - t)); C.translate(-m.x, -m.y); } }
+    C.translate(p.x + G.cw / 2, p.y + G.ch / 2); C.rotate((g.rot * Math.PI) / 2); C.translate(-G.cw / 2, -G.ch / 2);
+  }
+  mid(g) { let x = 0, y = 0; for (const p of g.pieces) { x += p.x; y += p.y; } const n = g.pieces.length; return { x: x / n + this.g.cw / 2, y: y / n + this.g.ch / 2 }; }
+  local(p, w) { const G = this.g, [x, y] = turned(w.x - p.x - G.cw / 2, w.y - p.y - G.ch / 2, (4 - p.g.rot) % 4); return [x + G.cw / 2, y + G.ch / 2]; }
+  turn(g, d, pivot) {
+    const G = this.g; if (!G || !this.o.rotate || this.done || g.locked) return;
+    const m = pivot || this.mid(g), n = (d + 4) % 4;
+    for (const p of g.pieces) { const [x, y] = turned(p.x + G.cw / 2 - m.x, p.y + G.ch / 2 - m.y, n); p.x = m.x + x - G.cw / 2; p.y = m.y + y - G.ch / 2; }
+    g.rot = (g.rot + n) % 4; g.wig = 0; g.spin = { t: performance.now(), d, x: m.x, y: m.y };
+    G.order = G.order.filter((o) => o.g !== g).concat(g.pieces); this.dirty = true;
+  }
+  // in the right spot but turned the wrong way?
+  wrongWay(g) {
+    const G = this.g, th = G.S * 0.3; if (!this.o.rotate || g.locked) return false;
+    if (g.rot) {
+      const m = this.mid(g), n = g.pieces.length; let x = 0, y = 0; for (const p of g.pieces) { x += p.hx; y += p.hy; }
+      if (Math.hypot(m.x - x / n - G.cw / 2, m.y - y / n - G.ch / 2) < th) return true;
+    }
+    if (g.pieces.length === 1) {
+      const p = g.pieces[0];
+      for (const [dr, dc] of DIRS) {
+        const q = this.at(p.r + dr, p.c + dc); if (!q || q.g === g || q.g.rot === g.rot) continue;
+        const [vx, vy] = turned(-dc * G.cw, -dr * G.ch, q.g.rot); if (Math.hypot(q.x + vx - p.x, q.y + vy - p.y) < th) return true;
+      }
+    }
+    return false;
+  }
 
   at(r, c) { const g = this.g; return r >= 0 && c >= 0 && r < g.rows && c < g.cols ? g.pieces[r * g.cols + c] : null; }
   pick(w) {
     const g = this.g;
-    for (let i = g.order.length - 1; i >= 0; i--) { const p = g.order[i], lx = w.x - p.x, ly = w.y - p.y; if (lx < -g.pad || ly < -g.pad || lx > g.cw + g.pad || ly > g.ch + g.pad) continue; if (hctx.isPointInPath(p.path, lx, ly)) return p; }
-    for (let i = g.order.length - 1; i >= 0; i--) { const p = g.order[i], lx = w.x - p.x, ly = w.y - p.y; if (lx >= 0 && ly >= 0 && lx <= g.cw && ly <= g.ch) return p; }
+    for (let i = g.order.length - 1; i >= 0; i--) { const p = g.order[i], [lx, ly] = this.local(p, w); if (lx < -g.pad || ly < -g.pad || lx > g.cw + g.pad || ly > g.ch + g.pad) continue; if (hctx.isPointInPath(p.path, lx, ly)) return p; }
+    for (let i = g.order.length - 1; i >= 0; i--) { const p = g.order[i], [lx, ly] = this.local(p, w); if (lx >= 0 && ly >= 0 && lx <= g.cw && ly <= g.ch) return p; }
     return null;
   }
   drop(grp) {
     const G = this.g, th = G.S * 0.3, shift = (gr, dx, dy) => { for (const p of gr.pieces) { p.x += dx; p.y += dy; } };
-    let changed = true, merged = false;
+    let changed = true, merged = false; grp.spin = null;
     while (changed && !grp.locked) {
       changed = false; const p0 = grp.pieces[0];
-      if (Math.hypot(p0.x - p0.hx, p0.y - p0.hy) < th) { shift(grp, p0.hx - p0.x, p0.hy - p0.y); this.lock(grp); break; }
+      if (!grp.rot && Math.hypot(p0.x - p0.hx, p0.y - p0.hy) < th) { shift(grp, p0.hx - p0.x, p0.hy - p0.y); this.lock(grp); break; }
       outer: for (const p of grp.pieces) for (const [dr, dc] of DIRS) {
-        const q = this.at(p.r + dr, p.c + dc); if (!q || q.g === grp) continue;
-        const dx = q.x - (p.x + dc * G.cw), dy = q.y - (p.y + dr * G.ch);
+        const q = this.at(p.r + dr, p.c + dc); if (!q || q.g === grp || q.g.rot !== grp.rot) continue;
+        const [vx, vy] = turned(dc * G.cw, dr * G.ch, grp.rot), dx = q.x - (p.x + vx), dy = q.y - (p.y + vy);
         if (Math.hypot(dx, dy) < th) {
           shift(grp, dx, dy);
           if (q.g.locked) this.lock(grp);
-          else { const t = q.g; for (const r of grp.pieces) { r.g = t; t.pieces.push(r); } grp = t; G.order = G.order.filter((o) => o.g !== t).concat(t.pieces); changed = true; merged = true; }
+          else { const t = q.g; t.spin = null; t.wig = 0; for (const r of grp.pieces) { r.g = t; t.pieces.push(r); } grp = t; G.order = G.order.filter((o) => o.g !== t).concat(t.pieces); changed = true; merged = true; }
           break outer;
         }
       }
     }
     if (merged && !grp.locked) G.flashes.push({ ps: grp.pieces.slice(), t: performance.now() });
+    if (!merged && this.wrongWay(grp)) {
+      grp.wig = performance.now(); G.flashes.push({ ps: grp.pieces.slice(), t: performance.now(), c: '#7cc6ff' });
+      if (this.wrongTips++ < 2) this.tip('Right spot, wrong way. Give it a turn!');
+    }
     this.dirty = true;
   }
   lock(grp, quiet) {
@@ -436,24 +503,33 @@ class Board {
       }
       if (this.ptrs.size > 2) return;
       const w = toW(q), p = this.done || Date.now() < this.o.startAt ? null : this.pick(w);
-      if (p) { this.drag = { g: p.g, id: e.pointerId, w }; this.g.order = this.g.order.filter((o) => o.g !== p.g).concat(p.g.pieces); }
+      if (p) { p.g.wig = 0; this.drag = { g: p.g, id: e.pointerId, w, q, moved: !this.o.rotate }; this.g.order = this.g.order.filter((o) => o.g !== p.g).concat(p.g.pieces); }
       else this.pan = { id: e.pointerId, q, vx: this.view.x, vy: this.view.y };
       this.dirty = true;
     });
     cv.addEventListener('pointermove', (e) => {
+      this.hover = pos(e);
       if (!this.ptrs.has(e.pointerId)) return;
       const q = pos(e); this.ptrs.set(e.pointerId, q);
       if (this.pinch && this.ptrs.size === 2) { const [a, b] = [...this.ptrs.values()], m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, s = clampS((this.pinch.s * Math.hypot(a.x - b.x, a.y - b.y)) / this.pinch.d); this.view = { s, x: m.x - this.pinch.w.x * s, y: m.y - this.pinch.w.y * s }; this.dirty = true; return; }
-      if (this.drag && this.drag.id === e.pointerId) { const w = toW(q); for (const p of this.drag.g.pieces) { p.x += w.x - this.drag.w.x; p.y += w.y - this.drag.w.y; } this.drag.w = w; this.dirty = true; }
+      if (this.drag && this.drag.id === e.pointerId) { if (!this.drag.moved) { if (Math.hypot(q.x - this.drag.q.x, q.y - this.drag.q.y) < 8) return; this.drag.moved = true; this.drag.g.spin = null; } const w = toW(q); for (const p of this.drag.g.pieces) { p.x += w.x - this.drag.w.x; p.y += w.y - this.drag.w.y; } this.drag.w = w; this.dirty = true; }
       else if (this.pan && this.pan.id === e.pointerId) { this.view.x = this.pan.vx + q.x - this.pan.q.x; this.view.y = this.pan.vy + q.y - this.pan.q.y; this.dirty = true; }
     });
     const up = (e) => {
       if (!this.ptrs.delete(e.pointerId)) return;
-      if (this.drag && this.drag.id === e.pointerId) { const gr = this.drag.g; this.drag = null; this.drop(gr); }
+      if (this.drag && this.drag.id === e.pointerId) { const gr = this.drag.g, tap = !this.drag.moved && e.type === 'pointerup'; this.drag = null; if (tap) this.turn(gr, 1); else this.drop(gr); }
       if (this.pan && this.pan.id === e.pointerId) this.pan = null;
       if (this.ptrs.size < 2) this.pinch = null;
       this.dirty = true;
     };
+    cv.addEventListener('pointerleave', () => { this.hover = null; });
+    this.onKey = (e) => {
+      if (String(e.key).toLowerCase() !== 'r' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || !this.g || !this.o.rotate || this.done || Date.now() < this.o.startAt || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
+      const d = e.shiftKey ? -1 : 1;
+      if (this.drag) { this.drag.moved = true; this.turn(this.drag.g, d, this.drag.w); }
+      else if (this.hover) { const p = this.pick(toW(this.hover)); if (p) this.turn(p.g, d); }
+    };
+    window.addEventListener('keydown', this.onKey);
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', (e) => { if (!this.g) return; e.preventDefault(); const q = pos(e), w = toW(q), s = clampS(this.view.s * Math.exp(-e.deltaY * 0.0015)); this.view = { s, x: q.x - w.x * s, y: q.y - w.y * s }; this.dirty = true; }, { passive: false });
   }
