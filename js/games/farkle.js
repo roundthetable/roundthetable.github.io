@@ -88,10 +88,26 @@ const selScore = (s) => scoreSp(selVals(s), selSp(s));
 function nextTurn(ctx, s) {
   const ids = ctx.players.map((p) => p.id);
   if (!ids.length) return;
-  const i = ids.indexOf(s.turn);
-  s.turn = ids[(i + 1) % ids.length];
+  // walk the whole table, so the final round still ends if the player who triggered it has dropped off
+  const all = ctx.allPlayers.map((p) => p.id);
+  const i = all.indexOf(s.turn);
+  let over = false;
+  for (let k = 1; k <= all.length; k++) {
+    const pid = all[(i + k) % all.length];
+    if (s.finalBy && pid === s.finalBy) { over = true; s.turn = pid; break; }
+    if (ids.includes(pid)) { s.turn = pid; break; }
+  }
   s.phase = 'start'; s.dice = []; s.ids = []; s.kept = []; s.keptSp = []; s.sel = []; s.turnPts = 0; s.hot = false; s.offer = null; s.stole = null;
-  if (s.finalBy && s.turn === s.finalBy) s.phase = 'over';
+  if (over) s.phase = 'over';
+}
+// Everyone in the game, best score first
+const ranked = (s, all, isOnline) => all.filter((p) => s.totals[p.id] !== undefined || isOnline(p.id))
+  .sort((a, b) => (s.totals[b.id] || 0) - (s.totals[a.id] || 0));
+// Night points once the game is over: 50 / 30 / 20 / 10 by final standing. Ties share the better place.
+function nightScores(ctx, s) {
+  if (s.phase !== 'over') return null;
+  const list = ranked(s, ctx.allPlayers, ctx.isOnline), pts = (p) => s.totals[p.id] || 0;
+  return Object.fromEntries(list.map((p) => [p.id, [50, 30, 20][list.filter((o) => pts(o) > pts(p)).length] ?? 10]));
 }
 function doRoll(s, ids) {
   s.ids = ids;
@@ -165,16 +181,16 @@ export default {
       nextTurn(ctx, s);
       // high stakes: the next player may take a shot at the leftover dice
       if (s.stakes && left.length && s.phase === 'start') s.offer = { from, to: s.turn, pts: turnTotal, ids: left };
-      return { state: s, scores: { [from]: Math.round(turnTotal / (s.target > 10000 ? 25 : 10)) } };
+      return { state: s, scores: nightScores(ctx, s) };
     }
-    if (a.type === 'skip' && ctx.isControl(from) && s.phase !== 'over') { nextTurn(ctx, s); return { state: s }; }
+    if (a.type === 'skip' && ctx.isControl(from) && s.phase !== 'over') { nextTurn(ctx, s); return { state: s, scores: nightScores(ctx, s) }; }
     return null;
   },
 
   tick(ctx, s) {
     norm(s);
-    if (s.phase === 'farkle' && Math.abs(Date.now() - (s.bustAt || 0)) > 3000) { s.last = { pid: s.turn, pts: 0, bust: s.lost }; nextTurn(ctx, s); return { state: s }; }
-    if (s.phase !== 'over' && s.turn && !ctx.isOnline(s.turn)) { nextTurn(ctx, s); return { state: s }; }
+    if (s.phase === 'farkle' && Math.abs(Date.now() - (s.bustAt || 0)) > 3000) { s.last = { pid: s.turn, pts: 0, bust: s.lost }; nextTurn(ctx, s); return { state: s, scores: nightScores(ctx, s) }; }
+    if (s.phase !== 'over' && s.turn && !ctx.isOnline(s.turn)) { nextTurn(ctx, s); return { state: s, scores: nightScores(ctx, s) }; }
     return null;
   },
 
@@ -202,8 +218,7 @@ export default {
   view(v) {
     const { s, me, control, player } = v;
     norm(s);
-    const ranking = v.allPlayers.filter((p) => s.totals[p.id] !== undefined || v.isOnline(p.id))
-      .sort((a, b) => (s.totals[b.id] || 0) - (s.totals[a.id] || 0));
+    const ranking = ranked(s, v.allPlayers, v.isOnline);
     const board = `<div class="card fk-scores">${ranking.map((p) => `
       <div class="fk-row ${p.id === s.turn && s.phase !== 'over' ? 'now' : ''}">${who(p)}
         <div class="rbar"><i style="width:${Math.min(100, (100 * (s.totals[p.id] || 0)) / s.target)}%"></i></div>
