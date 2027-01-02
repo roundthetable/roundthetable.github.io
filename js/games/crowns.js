@@ -86,7 +86,7 @@ export function solve(hand, w) {
 }
 
 // ---------- game rules (run by the host) ----------
-function norm(s) { s.hands = s.hands || {}; s.discard = s.discard || []; s.deck = s.deck || []; s.totals = s.totals || {}; s.finalDone = s.finalDone || {}; s.last = s.last || {}; return s; }
+function norm(s) { s.hands = s.hands || {}; s.discard = s.discard || []; s.deck = s.deck || []; s.totals = s.totals || {}; s.finalDone = s.finalDone || {}; s.last = s.last || {}; s.drew = s.drew || {}; return s; }
 function dealRound(ctx, s) {
   const deck = shuffle([...Array(116).keys()]);
   const n = s.round + 3;
@@ -96,7 +96,7 @@ function dealRound(ctx, s) {
   s.deck = deck;
   s.turn = s.order[s.round % s.order.length];
   s.step = 'draw';
-  s.outBy = null; s.finalDone = {}; s.last = {};
+  s.outBy = null; s.finalDone = {}; s.last = {}; s.drew = {};
   s.phase = 'turn';
 }
 function drawCard(s) {
@@ -106,6 +106,13 @@ function drawCard(s) {
     s.discard = [top];
   }
   return s.deck.shift();
+}
+// draw from the pile into a hand, and remember which card it was so that player can be shown it
+function drawFromPile(s, pid) {
+  const id = drawCard(s);
+  s.hands[pid].push(id);
+  s.drew[pid] = id;
+  s.step = 'discard';
 }
 function nextPlayer(ctx, s) {
   const i = s.order.indexOf(s.turn);
@@ -141,7 +148,7 @@ function doDiscard(ctx, s, pid, id) {
 function autoTurn(ctx, s) {
   // a player who left: draw from the pile and throw away their most expensive loose card
   const pid = s.turn, w = wildOf(s.round);
-  if (s.step === 'draw') { s.hands[pid].push(drawCard(s)); s.step = 'discard'; }
+  if (s.step === 'draw') drawFromPile(s, pid);
   const sol = solve(s.hands[pid], w);
   const pick = (sol.left.length ? sol.left : s.hands[pid]).slice().sort((a, b) => cost(b, w) - cost(a, w))[0];
   doDiscard(ctx, s, pid, pick);
@@ -172,8 +179,8 @@ export default {
     }
     if (s.phase !== 'turn' || from !== s.turn) return null;
     const hand = s.hands[from];
-    if (a.type === 'drawPile' && s.step === 'draw') { hand.push(drawCard(s)); s.step = 'discard'; s.drewFrom = 'pile'; return { state: s }; }
-    if (a.type === 'drawDiscard' && s.step === 'draw' && s.discard.length) { hand.push(s.discard.pop()); s.step = 'discard'; s.drewFrom = 'discard'; return { state: s }; }
+    if (a.type === 'drawPile' && s.step === 'draw') { drawFromPile(s, from); s.drewFrom = 'pile'; return { state: s }; }
+    if (a.type === 'drawDiscard' && s.step === 'draw' && s.discard.length) { hand.push(s.discard.pop()); delete s.drew[from]; s.step = 'discard'; s.drewFrom = 'discard'; return { state: s }; }
     if (a.type === 'discard' && s.step === 'discard') {
       const sc = runEnd(() => doDiscard(ctx, s, from, +a.id), s);
       return { state: s, scores: sc };
@@ -228,9 +235,13 @@ export default {
     const mine = me && me === s.turn;
     const outBanner = s.outBy ? `<div class="warn center">👑 ${who(player(s.outBy))} went out! Everyone gets one last turn.</div>` : '';
     const lastMove = s.lastMove && player(s.lastMove.pid) ? `<span class="muted">${esc(player(s.lastMove.pid).name)} discarded</span>` : '';
+    // the card this player last drew from the pile, while they still hold it (only on their own screen: deck draws are secret)
+    const drew = me && s.hands[me] && s.hands[me].includes(s.drew[me]) ? s.drew[me] : null;
+    const drewPile = drew === null ? '' : `<div class="wc-pile wc-drew">${card(drew, '', 'tabindex="-1"')}<small>${mine && s.step === 'discard' ? 'You drew' : 'Your last draw'}</small></div>`;
     const piles = `<div class="wc-piles">
       <div class="wc-pile"><button class="wc back" ${mine && s.step === 'draw' ? act('drawPile') : 'tabindex="-1"'}><span class="cnt">${s.deck.length}</span></button><small>Draw pile</small></div>
       <div class="wc-pile">${s.discard.length ? card(s.discard[s.discard.length - 1], mine && s.step === 'draw' ? 'pickable' : '', mine && s.step === 'draw' ? act('drawDiscard') : 'tabindex="-1"') : '<div class="wc empty"></div>'}<small>Discard ${lastMove}</small></div>
+      ${drewPile}
     </div>`;
 
     if (!me || !s.hands[me]) {
